@@ -100,6 +100,13 @@
   <section id="module-dep_tools.stac_utils">
 <span id="dep-tools-stac-utils-module"></span><h1>dep_tools.stac_utils module<a class="headerlink" href="#module-dep_tools.stac_utils" title="Link to this heading"></a></h1>
 <p>This module contains classes and functions to aid in STAC Item creation.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="dep_tools.stac_utils.set_derived_from">
+<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">set_derived_from</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">items</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ds</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#set_derived_from"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.set_derived_from" title="Link to this definition"></a></dt>
+<dd><p>Record the canonical hrefs of source <cite>items</cite> in <cite>ds.attrs[“stac_derived_from”]</cite>,
+for <a class="reference internal" href="#dep_tools.stac_utils.get_stac_item" title="dep_tools.stac_utils.get_stac_item"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_stac_item()</span></code></a> to turn into <cite>derived_from</cite> links.</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="dep_tools.stac_utils.StacCreator">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">StacCreator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">itempath</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collection_url_root</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'https://stac.staging.digitalearthpacific.io/collections'</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#StacCreator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.StacCreator" title="Link to this definition"></a></dt>
@@ -134,7 +141,7 @@ catalog.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="dep_tools.stac_utils.get_stac_item">
-<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">get_stac_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">itempath</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">item_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collection_url_root</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'https://stac.staging.digitalearthpacific.io/collections'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">set_geometry_from_input</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#get_stac_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.get_stac_item" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">get_stac_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">itempath</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">item_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collection_url_root</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'https://stac.staging.digitalearthpacific.io/collections'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">set_geometry_from_input</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">asset_overrides</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disable_derived_from</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#get_stac_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.get_stac_item" title="Link to this definition"></a></dt>
 <dd><p>Create a STAC Item.</p>
 <p>This is a wrapper around <code class="xref py py-func docutils literal notranslate"><span class="pre">rio_stac.create_stac_item()</span></code> which adds the folllowing
 functionality:</p>
@@ -144,6 +151,12 @@ properties of the output.</p></li>
 <li><p>If the kwargs include “with_raster=True” and <cite>data</cite> is an
 <code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code>, raster information is created for each variable.</p></li>
 <li><p>The self href of the output is set, using <cite>itempath.stac_path</cite>.</p></li>
+<li><p>Provenance: <cite>processing:datetime</cite> is set to the current UTC time (processing
+extension). <cite>derived_from</cite> links are added for hrefs in the
+<cite>stac_derived_from</cite> attribute of <cite>data</cite> (see <a class="reference internal" href="#dep_tools.stac_utils.set_derived_from" title="dep_tools.stac_utils.set_derived_from"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_derived_from()</span></code></a>).
+If the <cite>IMAGE_TAG</cite> / <cite>COMMIT</cite> environment variables are set they are
+recorded as <cite>processing:software</cite> (processing extension), and
+<cite>IMAGE_REPO</cite> as a <cite>via</cite> link.</p></li>
 </ul>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -158,6 +171,14 @@ belongs.</p></li>
 <li><p><strong>set_geometry_from_input</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></span>) – Whether the geometry property should be copied from
 the <cite>stac_properties</cite> attribute of <cite>data</cite>. If this property is missing,
 a warning is emitted and nothing is set.</p></li>
+<li><p><strong>asset_overrides</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code>[<code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code>] | <span class="highlight sphinx_autodoc_typehints-value"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></span></span>) – Optional per-asset (variable name) overrides of the
+default asset fields, e.g.
+<cite>{“visual”: {“roles”: [“visual”], “title”: “True colour image”}}</cite>.
+Keys can be any <code class="xref py py-class docutils literal notranslate"><span class="pre">pystac.Asset</span></code> argument (such as <cite>roles</cite>, <cite>title</cite>,
+and <cite>media_type</cite>), except <cite>href</cite> and <cite>extra_fields</cite>.</p></li>
+<li><p><strong>disable_derived_from</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></span>) – Set to True to not add <cite>derived_from</cite> links (which
+can be numerous, e.g. one for every scene in an annual composite).
+They are added by default.</p></li>
 <li><p><strong>**kwargs</strong> – Additional arguments to <code class="xref py py-func docutils literal notranslate"><span class="pre">rio_stac.create_stac_item()</span></code>.</p></li>
 </ul>
 </dd>
@@ -232,19 +253,39 @@ have a STAC Item (as identified by the dataframe index).</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="dep_tools.stac_utils.set_stac_properties">
-<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">set_stac_properties</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">input_xr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_xr</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#set_stac_properties"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.set_stac_properties" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">set_stac_properties</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">input_xr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_xr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nominal_datetime</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#set_stac_properties"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.set_stac_properties" title="Link to this definition"></a></dt>
 <dd><p>Set the <cite>“stac_properties”</cite> attribute of an Xarray object based on another.</p>
 <p>Sets an attribute called <cite>“stac_properties”</cite> in the output which is a
 dictionary containing the following properties for use in stac writing:
-<cite>“start_datetime”</cite>, <cite>“end_datetime”</cite>, <cite>“datetime”</cite>, and <cite>“created”</cite>. These are
-set from the input_xr.time coordinate. Typically, <cite>input_xr</cite> would be
-an array of EO data (e.g. Landsat) containing data over a range of
-dates (such as a year).</p>
+<cite>“start_datetime”</cite>, <cite>“end_datetime”</cite>, <cite>“datetime”</cite>, and <cite>“created”</cite> (the
+current time in UTC). Typically, <cite>input_xr</cite> would be an array of EO data
+(e.g. Landsat) containing data over a range of dates (such as a year).</p>
+<p>The preferred way to set the dates is to say what period the output
+represents with <cite>period</cite>. The start and end are then exact, whatever scenes
+happened to be found, and <cite>“datetime”</cite> is the centre of the period.</p>
+<p>Without <cite>period</cite> (or <cite>window</cite>), the period is worked out from the
+<cite>input_xr.time</cite> coordinate, snapped outwards to calendar boundaries so that
+a sparse start or end (e.g. a cloudy January) doesn’t shorten it: whole
+years (Jan 1 to Dec 31) if the data spans more than about half a year,
+otherwise whole months (first day of the first month to last day of the last
+month). <cite>“datetime”</cite> is the centre of that.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>input_xr</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">DataArray</span></code> | <code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></span>) – The object whose <cite>time</cite> coordinate is used.</p></li>
+<li><p><strong>input_xr</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">DataArray</span></code> | <code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></span>) – The object whose <cite>time</cite> coordinate is used if neither <cite>period</cite>
+nor <cite>window</cite> is given.</p></li>
 <li><p><strong>output_xr</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">DataArray</span></code> | <code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></span>) – The object whose properties are set.</p></li>
+<li><p><strong>period</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code> | <span class="highlight sphinx_autodoc_typehints-value"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></span></span>) – The period the output represents, as a partial ISO date
+(<cite>“2024”</cite>, <cite>“2024-03”</cite>, <cite>“2024Q1”</cite>) or an interval of two of them
+separated by <cite>/</cite> (<cite>“2024-04/2024-09”</cite>).</p></li>
+<li><p><strong>window</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code> | <span class="highlight sphinx_autodoc_typehints-value"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></span></span>) – The time span of the input observations, in the same format, if
+it is different from <cite>period</cite>, e.g. <cite>“2011/2013”</cite> for a nominal
+2012 made from inputs with a buffer year either side. Sets
+<cite>“start_datetime”</cite> and <cite>“end_datetime”</cite>; <cite>“datetime”</cite> is still the
+centre of <cite>period</cite> (or of <cite>window</cite> if there is no <cite>period</cite>).</p></li>
+<li><p><strong>nominal_datetime</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code> | <span class="highlight sphinx_autodoc_typehints-value"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></span></span>) – An exact value for <cite>“datetime”</cite> (an RFC 3339 string),
+used instead of the centre of <cite>period</cite>. <cite>“start_datetime”</cite> and
+<cite>“end_datetime”</cite> are not affected.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
