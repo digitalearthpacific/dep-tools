@@ -1,3 +1,5 @@
+from unittest.mock import MagicMock
+
 import geopandas as gpd
 import odc.stac
 from pystac import ItemCollection
@@ -50,3 +52,12 @@ def test_unsigned_search(area, mspc_catalog):
     items = s.search(area)
     ds = odc.stac.load([items[0]], patch_url=pc.sign, chunks=dict(x=2048, y=2048))
     assert isinstance(ds, Dataset)
+
+
+def test_LandsatPystacSearcher_no_empty_query():
+    # MSPC returns a 400 for an empty query, so it must not be sent at all
+    s = LandsatPystacSearcher(client=MagicMock(), only_tier_one=False)
+    assert "query" not in s._kwargs
+    assert "query" not in LandsatPystacSearcher(client=MagicMock(), query={})._kwargs
+    only_t1 = LandsatPystacSearcher(client=MagicMock(), only_tier_one=True)
+    assert only_t1._kwargs["query"] == {"landsat:collection_category": {"eq": "T1"}}
