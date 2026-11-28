@@ -155,7 +155,11 @@ class LandsatPystacSearcher(PystacSearcher):
         if self._only_tier_one:
             query["landsat:collection_category"] = {"eq": "T1"}
 
-        self._kwargs["query"] = query
+        # MSPC rejects an empty query ("The and operator requires an array of args")
+        if query:
+            self._kwargs["query"] = query
+        else:
+            self._kwargs.pop("query", None)
 
     def search(self, area: GeoDataFrame):
         """Perform the search.
