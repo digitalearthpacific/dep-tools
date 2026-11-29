@@ -1,14 +1,16 @@
 from datetime import datetime, timezone
+import shutil
 from importlib import metadata
 from pathlib import Path
 from pystac import Item
 import pytest
 import rioxarray
+import rustac
 from xarray import Dataset
 
 from dep_tools.namers import GenericItemPath
 
-from dep_tools.stac_utils import get_stac_item
+from dep_tools.stac_utils import get_stac_item, set_derived_from, write_source_items
 from dep_tools.namers import S3ItemPath
 from dep_tools.utils import join_path_or_url
 
@@ -132,14 +134,6 @@ def test_stac_url():
     )
 
 
-def test_derived_from_links(itempath, dataset):
-    href = "https://example.com/stac/items/abc"
-    stac_item = get_stac_item(
-        itempath, "12,34", dataset.assign_attrs(stac_derived_from=[href])
-    )
-    assert [l.target for l in stac_item.get_links("derived_from")] == [href]
-
-
 def test_processing_software_from_env(itempath, dataset, monkeypatch):
     monkeypatch.setenv("IMAGE_TAG", "ghcr.io/org/repo:1.0.0b1-1-gabc123")
     monkeypatch.setenv("COMMIT", "abc123")
@@ -225,27 +219,6 @@ def test_asset_defaults_without_overrides(stac_item):
     assert stac_item.assets["wofs"].roles == ["data"]
 
 
-def test_disable_derived_from(itempath, dataset):
-    href = "https://example.com/stac/items/abc"
-    data = dataset.assign_attrs(stac_derived_from=[href])
-    assert len(get_stac_item(itempath, "12,34", data).get_links("derived_from")) == 1
-    item = get_stac_item(itempath, "12,34", data, disable_derived_from=True)
-    assert item.get_links("derived_from") == []
-    # the rest of the provenance is unaffected
-    assert "processing:datetime" in item.properties
-
-
-def test_disable_derived_from_via_stac_creator(itempath, dataset):
-    from dep_tools.stac_utils import StacCreator
-
-    data = dataset.assign_attrs(stac_derived_from=["https://example.com/a"])
-    creator = StacCreator(itempath, disable_derived_from=True)
-    assert creator.process(data, "12,34").get_links("derived_from") == []
-    assert (
-        len(StacCreator(itempath).process(data, "12,34").get_links("derived_from")) == 1
-    )
-
-
 def test_static_processing_fields(itempath, dataset, monkeypatch):
     monkeypatch.setenv("IMAGE_TAG", "ghcr.io/org/repo:1.0.0")
     item = get_stac_item(
@@ -263,3 +236,96 @@ def test_static_processing_fields(itempath, dataset, monkeypatch):
     assert props["processing:facility"] == "Digital Earth Pacific"
     assert props["processing:level"] == "L3"
     assert props["processing:version"] == "1.0.0"  # still from the environment
+
+
+@pytest.fixture
+def tmp_itempath(tmp_path, itempath) -> GenericItemPath:
+    """An itempath writing to `tmp_path`, holding a copy of the test raster."""
+    out = GenericItemPath(
+        sensor="spysat",
+        dataset_id="wofs",
+        version="1.0.0",
+        time="2021-01-01",
+        zero_pad_numbers=False,
+        full_path_prefix=str(tmp_path),
+    )
+    tif = Path(out.path("12,34", asset_name="wofs", absolute=True))
+    tif.parent.mkdir(parents=True)
+    shutil.copy(itempath.path("12,34", asset_name="wofs", absolute=True), tif)
+    return out
+
+
+def _source_items() -> list[Item]:
+    items = []
+    for i in range(3):
+        item = Item(
+            id=f"scene-{i}",
+            geometry={"type": "Point", "coordinates": [178.0, -18.0]},
+            bbox=[178.0, -18.0, 178.0, -18.0],
+            datetime=datetime(2021, 1, i + 1),
+            properties={"eo:cloud_cover": 10.0 * i},
+        )
+        item.set_self_href(f"https://example.com/items/scene-{i}")
+        items.append(item)
+    return items
+
+
+def test_source_items_asset(tmp_itempath, dataset):
+    data = set_derived_from(_source_items(), dataset)
+    item = get_stac_item(tmp_itempath, "12,34", data)
+
+    asset = item.assets["source-items"]
+    assert asset.media_type == "application/vnd.apache.parquet"
+    assert asset.roles == ["metadata"]
+    assert asset.href == tmp_itempath.path(
+        "12,34", "source-items", ext=".parquet", absolute=True
+    )
+    # an asset, not one derived_from link per input
+    assert item.get_links("derived_from") == []
+
+    inputs = rustac.read_sync(asset.href)["features"]
+    assert [i["id"] for i in inputs] == ["scene-0", "scene-1", "scene-2"]
+    assert inputs[2]["properties"]["eo:cloud_cover"] == 20.0
+    self_links = [l["href"] for l in inputs[0]["links"] if l["rel"] == "self"]
+    assert self_links == ["https://example.com/items/scene-0"]
+
+
+def test_disable_derived_from(tmp_itempath, dataset):
+    data = set_derived_from(_source_items(), dataset)
+    item = get_stac_item(tmp_itempath, "12,34", data, disable_derived_from=True)
+    assert "source-items" not in item.assets
+    parquet = tmp_itempath.path("12,34", "source-items", ext=".parquet", absolute=True)
+    assert not Path(parquet).exists()
+    # the rest of the provenance is unaffected
+    assert "processing:datetime" in item.properties
+
+
+def test_disable_derived_from_via_stac_creator(tmp_itempath, dataset):
+    from dep_tools.stac_utils import StacCreator
+
+    data = set_derived_from(_source_items(), dataset)
+    off = StacCreator(tmp_itempath, disable_derived_from=True).process(data, "12,34")
+    assert "source-items" not in off.assets
+    assert "source-items" in StacCreator(tmp_itempath).process(data, "12,34").assets
+
+
+def test_write_source_items_to_s3(s3):
+    s3.create_bucket(
+        Bucket="test-bucket",
+        CreateBucketConfiguration={"LocationConstraint": "us-west-2"},
+    )
+    itempath = S3ItemPath(
+        bucket="test-bucket",
+        sensor="spysat",
+        dataset_id="wofs",
+        version="1.0.0",
+        time="2021",
+    )
+    asset = write_source_items(
+        [i.to_dict() for i in _source_items()], itempath, "12,34"
+    )
+    key = itempath.path("12,34", "source-items", ext=".parquet")
+    obj = s3.get_object(Bucket="test-bucket", Key=key)
+    assert obj["ContentType"] == "application/vnd.apache.parquet"
+    assert obj["Body"].read()[:4] == b"PAR1"
+    assert asset.href.endswith(key)

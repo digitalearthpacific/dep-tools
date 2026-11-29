@@ -9,16 +9,29 @@ import argparse
 import asyncio
 import json
 import os
+import tempfile
 from collections.abc import AsyncIterable, AsyncIterator, Iterable
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 import obstore
+import rustac
 from obstore.store import ObjectStore, S3Store
 from pystac import Item
 from rustac import GeoparquetWriter
 
 Batch = list[dict[str, Any] | Item]
+PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
+
+
+def stac_geoparquet_bytes(items: Iterable[dict[str, Any] | Item]) -> bytes:
+    """Return STAC items (dicts or pystac Items) as the bytes of a
+    stac-geoparquet file."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "items.parquet"
+        rustac.write_sync(str(path), [_to_dict(i) for i in items])
+        return path.read_bytes()
 
 
 async def write_stac_geoparquet(
@@ -39,7 +52,7 @@ async def write_stac_geoparquet(
     """
     writer, count = None, 0
     async for batch in _aiter(batches):
-        items = [i.to_dict() if isinstance(i, Item) else i for i in batch]
+        items = [_to_dict(i) for i in batch]
         if not items:
             continue
         if writer is None:
@@ -80,6 +93,10 @@ async def read_stac_items(
             yield await asyncio.gather(*map(read, batch))
     if paths:
         yield await asyncio.gather(*map(read, paths))
+
+
+def _to_dict(item: dict[str, Any] | Item) -> dict[str, Any]:
+    return item.to_dict() if isinstance(item, Item) else item
 
 
 async def _aiter(xs):
