@@ -21,7 +21,7 @@ def _item(i: int) -> dict:
     }
 
 
-def test_stac_items_to_geoparquet(tmp_path):
+def test_stac_items_to_geoparquet(tmp_path, monkeypatch):
     store = MemoryStore()
     for i in range(7):
         obstore.put(
@@ -32,7 +32,8 @@ def test_stac_items_to_geoparquet(tmp_path):
     obstore.put(store, "prefix/000/item-0_red.tif", b"not a STAC item")
     obstore.put(store, "other/item-99.stac-item.json", json.dumps(_item(99)).encode())
 
-    out = str(tmp_path / "items.parquet")
+    monkeypatch.chdir(tmp_path)
+    out = "items.parquet"  # relative, resolved against the cwd
     # A batch size of 3 makes the writer stream across several batches
     count = asyncio.run(
         write_stac_geoparquet(read_stac_items(store, "prefix/", batch_size=3), out)

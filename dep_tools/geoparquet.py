@@ -9,14 +9,13 @@ import argparse
 import asyncio
 import json
 import os
-import tempfile
 from collections.abc import AsyncIterable, AsyncIterator, Iterable
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+import boto3
 import obstore
-import rustac
+from obstore.auth.boto3 import Boto3CredentialProvider
 from obstore.store import ObjectStore, S3Store
 from pystac import Item
 from rustac import GeoparquetWriter
@@ -25,13 +24,22 @@ Batch = list[dict[str, Any] | Item]
 PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 
 
-def stac_geoparquet_bytes(items: Iterable[dict[str, Any] | Item]) -> bytes:
-    """Return STAC items (dicts or pystac Items) as the bytes of a
-    stac-geoparquet file."""
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "items.parquet"
-        rustac.write_sync(str(path), [_to_dict(i) for i in items])
-        return path.read_bytes()
+def s3_store(bucket: str, region: str, skip_signature: bool = False) -> S3Store:
+    """An obstore store for `bucket`, using boto3's credentials (as the rest of
+    dep-tools does, including SSO profiles) unless `skip_signature` is set.
+    Parquet is the default content type for objects written through it."""
+    credentials = (
+        {}
+        if skip_signature
+        else dict(credential_provider=Boto3CredentialProvider(boto3.Session()))
+    )
+    return S3Store(
+        bucket,
+        region=region,
+        skip_signature=skip_signature,
+        client_options={"default_content_type": PARQUET_MEDIA_TYPE},
+        **credentials,
+    )
 
 
 async def write_stac_geoparquet(
@@ -56,7 +64,9 @@ async def write_stac_geoparquet(
         if not items:
             continue
         if writer is None:
-            writer = await GeoparquetWriter.open(items, path, store=store)
+            # rustac resolves relative local paths against /, not the cwd
+            target = path if store is not None else os.path.abspath(path)
+            writer = await GeoparquetWriter.open(items, target, store=store)
         else:
             await writer.write(items)
         count += len(items)
@@ -108,12 +118,12 @@ async def _aiter(xs):
             yield x
 
 
-def _s3(url: str, region: str, **config) -> tuple[S3Store, str]:
+def _s3(url: str, region: str, skip_signature: bool = False) -> tuple[S3Store, str]:
     """Split s3://bucket/key into a store for the bucket and the key."""
     parsed = urlparse(url)
     if parsed.scheme != "s3":
         raise ValueError(f"Expected an s3:// URL, got {url}")
-    return S3Store(parsed.netloc, region=region, **config), parsed.path.lstrip("/")
+    return s3_store(parsed.netloc, region, skip_signature), parsed.path.lstrip("/")
 
 
 def main(argv: list[str] | None = None) -> None:

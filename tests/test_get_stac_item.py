@@ -5,7 +5,11 @@ from pathlib import Path
 from pystac import Item
 import pytest
 import rioxarray
+import boto3
 import rustac
+from moto.server import ThreadedMotoServer
+from obstore.auth.boto3 import Boto3CredentialProvider
+from obstore.store import S3Store
 from xarray import Dataset
 
 from dep_tools.namers import GenericItemPath
@@ -309,23 +313,58 @@ def test_disable_derived_from_via_stac_creator(tmp_itempath, dataset):
     assert "source-items" in StacCreator(tmp_itempath).process(data, "12,34").assets
 
 
-def test_write_source_items_to_s3(s3):
-    s3.create_bucket(
-        Bucket="test-bucket",
-        CreateBucketConfiguration={"LocationConstraint": "us-west-2"},
-    )
-    itempath = S3ItemPath(
-        bucket="test-bucket",
-        sensor="spysat",
-        dataset_id="wofs",
-        version="1.0.0",
-        time="2021",
-    )
-    asset = write_source_items(
-        [i.to_dict() for i in _source_items()], itempath, "12,34"
-    )
-    key = itempath.path("12,34", "source-items", ext=".parquet")
-    obj = s3.get_object(Bucket="test-bucket", Key=key)
-    assert obj["ContentType"] == "application/vnd.apache.parquet"
-    assert obj["Body"].read()[:4] == b"PAR1"
-    assert asset.href.endswith(key)
+def test_write_source_items_to_s3(monkeypatch):
+    """Streams straight to the final key, through a real S3 API (a local moto
+    server; the in-process moto mock can't intercept obstore)."""
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0, verbose=False)
+    server.start()
+    endpoint = f"http://127.0.0.1:{server.get_host_and_port()[1]}"
+    try:
+        session = boto3.Session(
+            aws_access_key_id="testing",
+            aws_secret_access_key="testing",
+            region_name="us-west-2",
+        )
+        s3 = session.client("s3", endpoint_url=endpoint)
+        s3.create_bucket(
+            Bucket="test-bucket",
+            CreateBucketConfiguration={"LocationConstraint": "us-west-2"},
+        )
+        store = S3Store(
+            "test-bucket",
+            region="us-west-2",
+            endpoint=endpoint,
+            credential_provider=Boto3CredentialProvider(session),
+            client_options={
+                "allow_http": True,
+                "default_content_type": "application/vnd.apache.parquet",
+            },
+        )
+        monkeypatch.setattr(
+            "dep_tools.stac_utils.geoparquet.s3_store", lambda *a, **k: store
+        )
+        monkeypatch.setattr(
+            "dep_tools.stac_utils.get_s3_bucket_region", lambda b: "us-west-2"
+        )
+        itempath = S3ItemPath(
+            bucket="test-bucket",
+            sensor="spysat",
+            dataset_id="wofs",
+            version="1.0.0",
+            time="2021",
+            full_path_prefix="https://test-bucket.s3.us-west-2.amazonaws.com/",
+        )
+        asset = write_source_items(
+            [i.to_dict() for i in _source_items()], itempath, "12,34"
+        )
+
+        key = itempath.path("12,34", "source-items", ext=".parquet")
+        assert [
+            o["Key"] for o in s3.list_objects_v2(Bucket="test-bucket")["Contents"]
+        ] == [key]
+        obj = s3.get_object(Bucket="test-bucket", Key=key)
+        assert obj["ContentType"] == "application/vnd.apache.parquet"
+        assert obj["Body"].read()[:4] == b"PAR1"
+        assert asset.href.endswith(key)
+    finally:
+        server.stop()

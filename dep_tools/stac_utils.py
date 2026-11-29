@@ -16,10 +16,10 @@ from rio_stac.stac import create_stac_item, get_raster_info
 from xarray import DataArray, Dataset
 
 
-import boto3
+import rustac
 
-from .aws import object_exists, s3_dump
-from .geoparquet import PARQUET_MEDIA_TYPE, stac_geoparquet_bytes
+from .aws import get_s3_bucket_region, object_exists
+from . import geoparquet
 from .namers import GenericItemPath, S3ItemPath
 from .processors import Processor
 
@@ -41,28 +41,24 @@ def write_source_items(
     """Write the source `items` as stac-geoparquet next to the outputs and
     return the `source-items` asset for it.
 
-    Writes to S3 if `itempath` is an :class:`S3ItemPath`, otherwise to the local
-    path under `itempath.full_path_prefix`.
+    Written straight to its final location: S3 if `itempath` is an
+    :class:`S3ItemPath`, otherwise the local path under `itempath.full_path_prefix`.
     """
-    data = stac_geoparquet_bytes(items)
     if isinstance(itempath, S3ItemPath):
         key = itempath.path(item_id, "source-items", ext=".parquet").lstrip("/")
-        s3_dump(
-            data,
-            itempath.bucket,
-            key,
-            boto3.client("s3"),
-            ContentType=PARQUET_MEDIA_TYPE,
+        store = geoparquet.s3_store(
+            itempath.bucket, get_s3_bucket_region(itempath.bucket)
         )
+        rustac.write_sync(key, items, store=store)
     else:
         local = Path(
             itempath.path(item_id, "source-items", ext=".parquet", absolute=True)
         )
         local.parent.mkdir(parents=True, exist_ok=True)
-        local.write_bytes(data)
+        rustac.write_sync(str(local.resolve()), items)
     return Asset(
         href=itempath.path(item_id, "source-items", ext=".parquet", absolute=True),
-        media_type=PARQUET_MEDIA_TYPE,
+        media_type=geoparquet.PARQUET_MEDIA_TYPE,
         roles=["metadata"],
         title=f"Input STAC Items (stac-geoparquet, {len(items)} items)",
     )
