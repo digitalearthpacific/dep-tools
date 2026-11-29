@@ -60,7 +60,7 @@ def write_source_items(
         href=itempath.path(item_id, "source-items", ext=".parquet", absolute=True),
         media_type=geoparquet.PARQUET_MEDIA_TYPE,
         roles=["metadata"],
-        title=f"Input STAC Items (stac-geoparquet, {len(items)} items)",
+        title="Input STAC Items",
     )
 
 
