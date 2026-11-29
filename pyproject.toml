@@ -6,7 +6,10 @@ build-backend = "setuptools.build_meta"
 dynamic = ["version", "dependencies", "optional-dependencies"]
 license = {file = "LICENSE"}
 name = "dep-tools"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
+
+[project.scripts]
+dep-stac-geoparquet = "dep_tools.geoparquet:main"
 
 [tool.setuptools]
 packages = ["dep_tools"]

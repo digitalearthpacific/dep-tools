@@ -17,3 +17,5 @@ stackstac
 retry
 tqdm
 xarray
+obstore
+rustac

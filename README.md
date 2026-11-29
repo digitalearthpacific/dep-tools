@@ -22,6 +22,19 @@ $ pip install git+https://github.com/digitalearthpacific/dep-tools.git
 [dep_tools/grids.py](dep_tools/grids.py) contains definitions of commonly used
 tiling schemes for DE Pacific products at 10 or 30 meter resolution.
 
+### STAC to stac-geoparquet
+
+[dep_tools/geoparquet.py](dep_tools/geoparquet.py) streams STAC items into a
+[stac-geoparquet](https://github.com/stac-utils/stac-geoparquet) file with
+[rustac](https://github.com/stac-utils/rustac-py) and
+[obstore](https://developmentseed.org/obstore/). `write_stac_geoparquet` writes
+batches of items from anywhere; the `dep-stac-geoparquet` command finds every
+STAC item under an S3 prefix and writes them to a local or S3 file:
+
+```
+$ dep-stac-geoparquet s3://dep-public-staging/dep_s2_geomad/1-0-0b1/ items.parquet --no-sign-request
+```
+
 ### Utility functions
 
 There are general and specific functions that can be applied
