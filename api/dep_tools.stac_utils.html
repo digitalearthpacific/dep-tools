@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils module &mdash; dep-tools 0.5.4 documentation</title>
+  <title>dep_tools.stac_utils module &mdash; dep-tools 0.6.1.dev1+gae5207cca documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=e1a677a5"></script>
+      <script src="../_static/documentation_options.js?v=9de97670"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -141,7 +141,7 @@ catalog.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="dep_tools.stac_utils.get_stac_item">
-<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">get_stac_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">itempath</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">item_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collection_url_root</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'https://stac.staging.digitalearthpacific.io/collections'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">set_geometry_from_input</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">asset_overrides</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disable_derived_from</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#get_stac_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.get_stac_item" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">get_stac_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">itempath</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">item_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collection_url_root</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'https://stac.staging.digitalearthpacific.io/collections'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">set_geometry_from_input</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">asset_overrides</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disable_derived_from</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">processing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#get_stac_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.get_stac_item" title="Link to this definition"></a></dt>
 <dd><p>Create a STAC Item.</p>
 <p>This is a wrapper around <code class="xref py py-func docutils literal notranslate"><span class="pre">rio_stac.create_stac_item()</span></code> which adds the folllowing
 functionality:</p>
@@ -154,9 +154,11 @@ properties of the output.</p></li>
 <li><p>Provenance: <cite>processing:datetime</cite> is set to the current UTC time (processing
 extension). <cite>derived_from</cite> links are added for hrefs in the
 <cite>stac_derived_from</cite> attribute of <cite>data</cite> (see <a class="reference internal" href="#dep_tools.stac_utils.set_derived_from" title="dep_tools.stac_utils.set_derived_from"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_derived_from()</span></code></a>).
-If the <cite>IMAGE_TAG</cite> / <cite>COMMIT</cite> environment variables are set they are
-recorded as <cite>processing:software</cite> (processing extension), and
-<cite>IMAGE_REPO</cite> as a <cite>via</cite> link.</p></li>
+<cite>processing:software</cite> records the source repo and commit, the image and
+its tag, and the dep-tools version; <cite>processing:version</cite> is the image tag;
+and a <cite>processing-software</cite> link points at the source code at that commit
+(from the <cite>IMAGE_TAG</cite>, <cite>COMMIT</cite> and <cite>IMAGE_REPO</cite> environment variables,
+see <code class="xref py py-func docutils literal notranslate"><span class="pre">_processing_from_env()</span></code>).</p></li>
 </ul>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -179,6 +181,12 @@ and <cite>media_type</cite>), except <cite>href</cite> and <cite>extra_fields</c
 <li><p><strong>disable_derived_from</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></span>) – Set to True to not add <cite>derived_from</cite> links (which
 can be numerous, e.g. one for every scene in an annual composite).
 They are added by default.</p></li>
+<li><p><strong>processing</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code>[<code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code>] | <span class="highlight sphinx_autodoc_typehints-value"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></span></span>) – Static processing extension fields describing the product,
+without the <cite>processing:</cite> prefix, e.g.
+<cite>{“lineage”: “Annual GeoMAD of Sentinel-2 L2A …”,
+“facility”: “Digital Earth Pacific”}</cite>. These are added as
+<cite>processing:lineage</cite> etc., and override values derived from the
+environment.</p></li>
 <li><p><strong>**kwargs</strong> – Additional arguments to <code class="xref py py-func docutils literal notranslate"><span class="pre">rio_stac.create_stac_item()</span></code>.</p></li>
 </ul>
 </dd>

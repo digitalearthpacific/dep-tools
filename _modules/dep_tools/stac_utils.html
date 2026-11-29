@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.5.4 documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.1.dev1+gae5207cca documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=e1a677a5"></script>
+      <script src="../../_static/documentation_options.js?v=9de97670"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -75,6 +75,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">metadata</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -105,11 +106,45 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_software_from_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Processing software info from the IMAGE_TAG and COMMIT environment</span>
-<span class="sd">    variables. Unset or empty variables are skipped; there are no defaults."""</span>
-    <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"docker-image"</span><span class="p">:</span> <span class="s2">"IMAGE_TAG"</span><span class="p">,</span> <span class="s2">"commit"</span><span class="p">:</span> <span class="s2">"COMMIT"</span><span class="p">}</span>
-    <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">names</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">v</span><span class="p">)}</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_processing_from_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Processing extension info from the environment.</span>
+
+<span class="sd">    Uses the IMAGE_TAG (e.g. ``ghcr.io/org/repo:1.0.0``), COMMIT and IMAGE_REPO</span>
+<span class="sd">    (e.g. ``https://github.com/org/repo/tree/&lt;commit&gt;/``) environment variables</span>
+<span class="sd">    set in the processing image. Unset or empty variables are skipped.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        - ``processing:software``: software name to version, e.g.</span>
+<span class="sd">          ``{"https://github.com/org/repo": "&lt;commit&gt;",</span>
+<span class="sd">          "ghcr.io/org/repo": "1.0.0", "dep-tools": "0.7.0"}``. The installed</span>
+<span class="sd">          dep-tools version is always included.</span>
+<span class="sd">        - ``processing:version``: the image tag, if there is one.</span>
+<span class="sd">        - The URL of the source code at the commit (IMAGE_REPO), if set.</span>
+<span class="sd">    """</span>
+    <span class="n">software</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">image</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"IMAGE_TAG"</span><span class="p">)</span>
+    <span class="n">commit</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"COMMIT"</span><span class="p">)</span>
+    <span class="n">code_url</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"IMAGE_REPO"</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">None</span>
+
+    <span class="k">if</span> <span class="n">commit</span><span class="p">:</span>
+        <span class="c1"># The repo, without any /tree/&lt;commit&gt; suffix, names the code</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="n">code_url</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/tree/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="k">if</span> <span class="n">code_url</span> <span class="k">else</span> <span class="s2">"commit"</span>
+        <span class="n">software</span><span class="p">[</span><span class="n">repo</span><span class="p">]</span> <span class="o">=</span> <span class="n">commit</span>
+
+    <span class="n">version</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">image</span><span class="p">:</span>
+        <span class="n">name</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">tag</span> <span class="o">=</span> <span class="n">image</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">and</span> <span class="s2">"/"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">tag</span><span class="p">:</span>  <span class="c1"># not a registry port, e.g. host:5000/img</span>
+            <span class="n">software</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">version</span> <span class="o">=</span> <span class="n">tag</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">software</span><span class="p">[</span><span class="s2">"docker-image"</span><span class="p">]</span> <span class="o">=</span> <span class="n">image</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">software</span><span class="p">[</span><span class="s2">"dep-tools"</span><span class="p">]</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">version</span><span class="p">(</span><span class="s2">"dep-tools"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">metadata</span><span class="o">.</span><span class="n">PackageNotFoundError</span><span class="p">:</span>
+        <span class="k">pass</span>
+
+    <span class="k">return</span> <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span>
 
 
 <div class="viewcode-block" id="StacCreator">
@@ -163,6 +198,7 @@
     <span class="n">set_geometry_from_input</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">asset_overrides</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">disable_derived_from</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">processing</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create a STAC Item.</span>
@@ -178,9 +214,11 @@
 <span class="sd">    - Provenance: `processing:datetime` is set to the current UTC time (processing</span>
 <span class="sd">      extension). `derived_from` links are added for hrefs in the</span>
 <span class="sd">      `stac_derived_from` attribute of `data` (see :func:`set_derived_from`).</span>
-<span class="sd">      If the `IMAGE_TAG` / `COMMIT` environment variables are set they are</span>
-<span class="sd">      recorded as `processing:software` (processing extension), and</span>
-<span class="sd">      `IMAGE_REPO` as a `via` link.</span>
+<span class="sd">      `processing:software` records the source repo and commit, the image and</span>
+<span class="sd">      its tag, and the dep-tools version; `processing:version` is the image tag;</span>
+<span class="sd">      and a `processing-software` link points at the source code at that commit</span>
+<span class="sd">      (from the `IMAGE_TAG`, `COMMIT` and `IMAGE_REPO` environment variables,</span>
+<span class="sd">      see :func:`_processing_from_env`).</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        itempath: The :class:`ItemPath` for the raster output.</span>
@@ -201,6 +239,12 @@
 <span class="sd">        disable_derived_from: Set to True to not add `derived_from` links (which</span>
 <span class="sd">            can be numerous, e.g. one for every scene in an annual composite).</span>
 <span class="sd">            They are added by default.</span>
+<span class="sd">        processing: Static processing extension fields describing the product,</span>
+<span class="sd">            without the `processing:` prefix, e.g.</span>
+<span class="sd">            `{"lineage": "Annual GeoMAD of Sentinel-2 L2A ...",</span>
+<span class="sd">            "facility": "Digital Earth Pacific"}`. These are added as</span>
+<span class="sd">            `processing:lineage` etc., and override values derived from the</span>
+<span class="sd">            environment.</span>
 <span class="sd">        **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.</span>
 
 <span class="sd">    Returns:</span>
@@ -263,11 +307,22 @@
         <span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%SZ"</span>
     <span class="p">)</span>
     <span class="n">item</span><span class="o">.</span><span class="n">stac_extensions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">PROCESSING_SCHEMA</span><span class="p">)</span>
-    <span class="n">software</span> <span class="o">=</span> <span class="n">_software_from_env</span><span class="p">()</span>
+    <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span> <span class="o">=</span> <span class="n">_processing_from_env</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">software</span><span class="p">:</span>
         <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"processing:software"</span><span class="p">]</span> <span class="o">=</span> <span class="n">software</span>
-    <span class="k">if</span> <span class="n">image_repo</span> <span class="o">:=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"IMAGE_REPO"</span><span class="p">):</span>
-        <span class="n">item</span><span class="o">.</span><span class="n">add_link</span><span class="p">(</span><span class="n">Link</span><span class="p">(</span><span class="s2">"via"</span><span class="p">,</span> <span class="n">image_repo</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Processing code"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">version</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"processing:version"</span><span class="p">]</span> <span class="o">=</span> <span class="n">version</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="n">processing</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="sa">f</span><span class="s2">"processing:</span><span class="si">{</span><span class="n">key</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s1">'processing:'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+    <span class="k">if</span> <span class="n">code_url</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">add_link</span><span class="p">(</span>
+            <span class="n">Link</span><span class="p">(</span>
+                <span class="s2">"processing-software"</span><span class="p">,</span>
+                <span class="n">code_url</span><span class="p">,</span>
+                <span class="n">media_type</span><span class="o">=</span><span class="s2">"text/html"</span><span class="p">,</span>
+                <span class="n">title</span><span class="o">=</span><span class="s2">"Source code used for processing"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
 
     <span class="k">if</span> <span class="n">set_geometry_from_input</span><span class="p">:</span>
         <span class="k">if</span> <span class="s2">"stac_geometry"</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">attrs</span><span class="p">:</span>
