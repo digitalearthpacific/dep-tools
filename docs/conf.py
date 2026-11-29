@@ -10,7 +10,9 @@ import subprocess
 project = "dep-tools"
 copyright = "2025, Digital Earth Pacific"
 author = "Jesse Anderson, Alex Leith, Nicholas Metherall"
-release = "0.5.4"
+from importlib.metadata import version as _version
+
+release = _version("dep-tools")
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

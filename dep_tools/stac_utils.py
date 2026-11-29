@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 import json
 import os
+from importlib import metadata
 import warnings
 
 import numpy as np
@@ -30,11 +31,45 @@ def set_derived_from(items: list[Item], ds: DataArray | Dataset):
     return ds
 
 
-def _software_from_env() -> dict[str, str]:
-    """Processing software info from the IMAGE_TAG and COMMIT environment
-    variables. Unset or empty variables are skipped; there are no defaults."""
-    names = {"docker-image": "IMAGE_TAG", "commit": "COMMIT"}
-    return {k: os.environ[v] for k, v in names.items() if os.environ.get(v)}
+def _processing_from_env() -> tuple[dict[str, str], str | None, str | None]:
+    """Processing extension info from the environment.
+
+    Uses the IMAGE_TAG (e.g. ``ghcr.io/org/repo:1.0.0``), COMMIT and IMAGE_REPO
+    (e.g. ``https://github.com/org/repo/tree/<commit>/``) environment variables
+    set in the processing image. Unset or empty variables are skipped.
+
+    Returns:
+        - ``processing:software``: software name to version, e.g.
+          ``{"https://github.com/org/repo": "<commit>",
+          "ghcr.io/org/repo": "1.0.0", "dep-tools": "0.7.0"}``. The installed
+          dep-tools version is always included.
+        - ``processing:version``: the image tag, if there is one.
+        - The URL of the source code at the commit (IMAGE_REPO), if set.
+    """
+    software = {}
+    image = os.environ.get("IMAGE_TAG")
+    commit = os.environ.get("COMMIT")
+    code_url = os.environ.get("IMAGE_REPO") or None
+
+    if commit:
+        # The repo, without any /tree/<commit> suffix, names the code
+        repo = code_url.split("/tree/")[0].rstrip("/") if code_url else "commit"
+        software[repo] = commit
+
+    version = None
+    if image:
+        name, _, tag = image.rpartition(":")
+        if name and "/" not in tag:  # not a registry port, e.g. host:5000/img
+            software[name] = version = tag
+        else:
+            software["docker-image"] = image
+
+    try:
+        software["dep-tools"] = metadata.version("dep-tools")
+    except metadata.PackageNotFoundError:
+        pass
+
+    return software, version, code_url
 
 
 class StacCreator(Processor):
@@ -80,6 +115,7 @@ def get_stac_item(
     set_geometry_from_input: bool = False,
     asset_overrides: dict[str, dict] | None = None,
     disable_derived_from: bool = False,
+    processing: dict[str, str] | None = None,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -95,9 +131,11 @@ def get_stac_item(
     - Provenance: `processing:datetime` is set to the current UTC time (processing
       extension). `derived_from` links are added for hrefs in the
       `stac_derived_from` attribute of `data` (see :func:`set_derived_from`).
-      If the `IMAGE_TAG` / `COMMIT` environment variables are set they are
-      recorded as `processing:software` (processing extension), and
-      `IMAGE_REPO` as a `via` link.
+      `processing:software` records the source repo and commit, the image and
+      its tag, and the dep-tools version; `processing:version` is the image tag;
+      and a `processing-software` link points at the source code at that commit
+      (from the `IMAGE_TAG`, `COMMIT` and `IMAGE_REPO` environment variables,
+      see :func:`_processing_from_env`).
 
     Args:
         itempath: The :class:`ItemPath` for the raster output.
@@ -118,6 +156,12 @@ def get_stac_item(
         disable_derived_from: Set to True to not add `derived_from` links (which
             can be numerous, e.g. one for every scene in an annual composite).
             They are added by default.
+        processing: Static processing extension fields describing the product,
+            without the `processing:` prefix, e.g.
+            `{"lineage": "Annual GeoMAD of Sentinel-2 L2A ...",
+            "facility": "Digital Earth Pacific"}`. These are added as
+            `processing:lineage` etc., and override values derived from the
+            environment.
         **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
 
     Returns:
@@ -180,11 +224,22 @@ def get_stac_item(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     item.stac_extensions.append(PROCESSING_SCHEMA)
-    software = _software_from_env()
+    software, version, code_url = _processing_from_env()
     if software:
         item.properties["processing:software"] = software
-    if image_repo := os.environ.get("IMAGE_REPO"):
-        item.add_link(Link("via", image_repo, title="Processing code"))
+    if version:
+        item.properties["processing:version"] = version
+    for key, value in (processing or {}).items():
+        item.properties[f"processing:{key.removeprefix('processing:')}"] = value
+    if code_url:
+        item.add_link(
+            Link(
+                "processing-software",
+                code_url,
+                media_type="text/html",
+                title="Source code used for processing",
+            )
+        )
 
     if set_geometry_from_input:
         if "stac_geometry" in data.attrs:
