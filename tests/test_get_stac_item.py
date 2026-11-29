@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from importlib import metadata
 from pathlib import Path
 from pystac import Item
 import pytest
@@ -140,16 +141,53 @@ def test_derived_from_links(itempath, dataset):
 
 
 def test_processing_software_from_env(itempath, dataset, monkeypatch):
-    monkeypatch.setenv("IMAGE_TAG", "repo/img:1")
+    monkeypatch.setenv("IMAGE_TAG", "ghcr.io/org/repo:1.0.0b1-1-gabc123")
     monkeypatch.setenv("COMMIT", "abc123")
-    monkeypatch.setenv("IMAGE_REPO", "https://github.com/x/y/tree/abc123/")
+    monkeypatch.setenv("IMAGE_REPO", "https://github.com/org/repo/tree/abc123/")
     item = get_stac_item(itempath, "12,34", dataset)
     assert item.properties["processing:software"] == {
-        "docker-image": "repo/img:1",
-        "commit": "abc123",
+        "https://github.com/org/repo": "abc123",
+        "ghcr.io/org/repo": "1.0.0b1-1-gabc123",
+        "dep-tools": metadata.version("dep-tools"),
     }
+    assert item.properties["processing:version"] == "1.0.0b1-1-gabc123"
+    link = item.get_single_link("processing-software")
+    assert link.target == "https://github.com/org/repo/tree/abc123/"
+    assert link.media_type == "text/html"
+    assert item.get_single_link("via") is None
     assert any("processing" in e for e in item.stac_extensions)
-    assert item.get_single_link("via").target == "https://github.com/x/y/tree/abc123/"
+
+
+@pytest.mark.parametrize(
+    "env,software,version",
+    [
+        # registry with a port and no tag: keep the whole image reference
+        (
+            {"IMAGE_TAG": "localhost:5000/img"},
+            {"docker-image": "localhost:5000/img"},
+            None,
+        ),
+        # registry with a port and a tag
+        ({"IMAGE_TAG": "localhost:5000/img:2"}, {"localhost:5000/img": "2"}, "2"),
+        # repo URL without /tree/<commit>
+        (
+            {"COMMIT": "abc", "IMAGE_REPO": "https://github.com/org/repo/"},
+            {"https://github.com/org/repo": "abc"},
+            None,
+        ),
+        # commit without a repo URL
+        ({"COMMIT": "abc"}, {"commit": "abc"}, None),
+    ],
+)
+def test_processing_software_edge_cases(
+    itempath, dataset, monkeypatch, env, software, version
+):
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    props = get_stac_item(itempath, "12,34", dataset).properties
+    expected = {**software, "dep-tools": metadata.version("dep-tools")}
+    assert props["processing:software"] == expected
+    assert props.get("processing:version") == version
 
 
 def test_processing_datetime(stac_item):
@@ -160,9 +198,12 @@ def test_processing_datetime(stac_item):
     assert abs((datetime.now(timezone.utc) - dt).total_seconds()) < 60
 
 
-def test_no_software_without_env(stac_item, monkeypatch):
-    assert "processing:software" not in stac_item.properties
-    assert stac_item.get_single_link("via") is None
+def test_only_dep_tools_without_env(stac_item):
+    assert stac_item.properties["processing:software"] == {
+        "dep-tools": metadata.version("dep-tools")
+    }
+    assert "processing:version" not in stac_item.properties
+    assert stac_item.get_single_link("processing-software") is None
 
 
 def test_asset_overrides(itempath, dataset):
@@ -203,3 +244,22 @@ def test_disable_derived_from_via_stac_creator(itempath, dataset):
     assert (
         len(StacCreator(itempath).process(data, "12,34").get_links("derived_from")) == 1
     )
+
+
+def test_static_processing_fields(itempath, dataset, monkeypatch):
+    monkeypatch.setenv("IMAGE_TAG", "ghcr.io/org/repo:1.0.0")
+    item = get_stac_item(
+        itempath,
+        "12,34",
+        dataset,
+        processing={
+            "lineage": "Annual GeoMAD of Sentinel-2 L2A",
+            "facility": "Digital Earth Pacific",
+            "processing:level": "L3",  # prefix is optional
+        },
+    )
+    props = item.properties
+    assert props["processing:lineage"] == "Annual GeoMAD of Sentinel-2 L2A"
+    assert props["processing:facility"] == "Digital Earth Pacific"
+    assert props["processing:level"] == "L3"
+    assert props["processing:version"] == "1.0.0"  # still from the environment
