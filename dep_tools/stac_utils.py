@@ -6,6 +6,7 @@ import os
 from importlib import metadata
 import warnings
 
+import antimeridian
 import numpy as np
 from pandas import DataFrame, Period
 from pystac import Asset, Item, Link, MediaType, read_dict
@@ -248,6 +249,21 @@ def get_stac_item(
             warnings.warn(
                 "set_geometry_from_input=True, but no geometry found in 'stac_properties' attribute of input data, skipping."
             )
+
+    # rio-stac computes bbox via rasterio.features.bounds, which yields
+    # [-180, ..., 180, ...] when a geometry is split across the antimeridian
+    # (or an inverted bbox when left unsplit). Recompute with antimeridian so
+    # both geometry and bbox adhere to RFC 7946 §3.1.9 / §5.2 (west > east).
+    if item.geometry and item.geometry.get("type") in (
+        "Polygon",
+        "MultiPolygon",
+        "LineString",
+        "MultiLineString",
+    ):
+        fixed = antimeridian.fix_geojson(item.geometry, fix_winding=True)
+        if fixed["type"] != item.geometry["type"]:
+            item.geometry = fixed
+        item.bbox = antimeridian.bbox(fixed)
 
     item.set_self_href(itempath.stac_path(item_id, absolute=True))
 
