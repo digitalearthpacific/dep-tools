@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.1.dev1+gae5207cca documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.1.dev3+g66f3c1529 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=9de97670"></script>
+      <script src="../../_static/documentation_options.js?v=bb0bcbe7"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -78,6 +78,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">metadata</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">antimeridian</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataFrame</span><span class="p">,</span> <span class="n">Period</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pystac</span><span class="w"> </span><span class="kn">import</span> <span class="n">Asset</span><span class="p">,</span> <span class="n">Item</span><span class="p">,</span> <span class="n">Link</span><span class="p">,</span> <span class="n">MediaType</span><span class="p">,</span> <span class="n">read_dict</span>
@@ -331,6 +332,25 @@
             <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                 <span class="s2">"set_geometry_from_input=True, but no geometry found in 'stac_properties' attribute of input data, skipping."</span>
             <span class="p">)</span>
+
+    <span class="c1"># rio-stac computes bbox via rasterio.features.bounds, which yields</span>
+    <span class="c1"># [-180, ..., 180, ...] when a geometry is split across the antimeridian</span>
+    <span class="c1"># (or an inverted bbox when left unsplit). Recompute with antimeridian so</span>
+    <span class="c1"># both geometry and bbox adhere to RFC 7946 §3.1.9 / §5.2 (west &gt; east).</span>
+    <span class="c1"># (antimeridian.bbox only supports polygons.)</span>
+    <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">geometry</span> <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Polygon"</span><span class="p">,</span> <span class="s2">"MultiPolygon"</span><span class="p">):</span>
+        <span class="n">fixed</span> <span class="o">=</span> <span class="n">antimeridian</span><span class="o">.</span><span class="n">fix_geojson</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">geometry</span><span class="p">,</span> <span class="n">fix_winding</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fixed</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">item</span><span class="o">.</span><span class="n">geometry</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]:</span>
+            <span class="n">item</span><span class="o">.</span><span class="n">geometry</span> <span class="o">=</span> <span class="n">fixed</span>
+        <span class="n">bbox</span> <span class="o">=</span> <span class="n">antimeridian</span><span class="o">.</span><span class="n">bbox</span><span class="p">(</span><span class="n">fixed</span><span class="p">)</span>
+        <span class="c1"># Parts on both sides of the antimeridian that don't touch it aren't</span>
+        <span class="c1"># seen as crossing, giving a near-global bbox, see</span>
+        <span class="c1"># https://github.com/gadomski/antimeridian/issues/134 (and the same</span>
+        <span class="c1"># workaround in utils.bbox_across_180). Nothing here is over 180</span>
+        <span class="c1"># degrees wide, so that bbox is the wrong way around.</span>
+        <span class="k">if</span> <span class="n">bbox</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">bbox</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">180</span><span class="p">:</span>
+            <span class="n">bbox</span> <span class="o">=</span> <span class="n">antimeridian</span><span class="o">.</span><span class="n">bbox</span><span class="p">(</span><span class="n">fixed</span><span class="p">,</span> <span class="n">force_over_antimeridian</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">bbox</span> <span class="o">=</span> <span class="n">bbox</span>
 
     <span class="n">item</span><span class="o">.</span><span class="n">set_self_href</span><span class="p">(</span><span class="n">itempath</span><span class="o">.</span><span class="n">stac_path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="n">absolute</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 
