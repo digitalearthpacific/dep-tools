@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.aws &mdash; dep-tools 0.6.1.dev3+g66f3c1529 documentation</title>
+  <title>dep_tools.aws &mdash; dep-tools 0.6.1.dev4+gf80372482 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=bb0bcbe7"></script>
+      <script src="../../_static/documentation_options.js?v=402e249c"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -81,6 +81,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">botocore.client</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseClient</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fiona.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemoryFile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">geopandas</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeoDataFrame</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">obstore.auth.boto3</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boto3CredentialProvider</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">obstore.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">S3Store</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">odc.geo.xr</span><span class="w"> </span><span class="kn">import</span> <span class="n">to_cog</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pystac</span><span class="w"> </span><span class="kn">import</span> <span class="n">Item</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">xarray</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataArray</span><span class="p">,</span> <span class="n">Dataset</span>
@@ -278,6 +280,46 @@
         <span class="n">client</span><span class="p">:</span> <span class="n">BaseClient</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">"s3"</span><span class="p">)</span>
     <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">head_bucket</span><span class="p">(</span><span class="n">Bucket</span><span class="o">=</span><span class="n">bucket_name</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">response</span><span class="p">[</span><span class="s2">"BucketRegion"</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="s3_store">
+<a class="viewcode-back" href="../../api/dep_tools.aws.html#dep_tools.aws.s3_store">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">s3_store</span><span class="p">(</span>
+    <span class="n">bucket</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">region</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">skip_signature</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">default_content_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">S3Store</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""An `obstore &lt;https://developmentseed.org/obstore/&gt;`_ store for a bucket.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        bucket: The name of the bucket.</span>
+<span class="sd">        region: The region the bucket is in.</span>
+<span class="sd">        skip_signature: Set to True for anonymous access. Otherwise boto3's</span>
+<span class="sd">            credentials are used (as the rest of dep-tools does, including SSO</span>
+<span class="sd">            profiles).</span>
+<span class="sd">        default_content_type: The content type for objects written through the</span>
+<span class="sd">            store.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        An :class:`obstore.store.S3Store`.</span>
+<span class="sd">    """</span>
+    <span class="n">credentials</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">{}</span>
+        <span class="k">if</span> <span class="n">skip_signature</span>
+        <span class="k">else</span> <span class="nb">dict</span><span class="p">(</span><span class="n">credential_provider</span><span class="o">=</span><span class="n">Boto3CredentialProvider</span><span class="p">(</span><span class="n">boto3</span><span class="o">.</span><span class="n">Session</span><span class="p">()))</span>
+    <span class="p">)</span>
+    <span class="n">client_options</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">{</span><span class="s2">"default_content_type"</span><span class="p">:</span> <span class="n">default_content_type</span><span class="p">}</span> <span class="k">if</span> <span class="n">default_content_type</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">S3Store</span><span class="p">(</span>
+        <span class="n">bucket</span><span class="p">,</span>
+        <span class="n">region</span><span class="o">=</span><span class="n">region</span><span class="p">,</span>
+        <span class="n">skip_signature</span><span class="o">=</span><span class="n">skip_signature</span><span class="p">,</span>
+        <span class="n">client_options</span><span class="o">=</span><span class="n">client_options</span><span class="p">,</span>
+        <span class="o">**</span><span class="n">credentials</span><span class="p">,</span>
+    <span class="p">)</span></div>
 
 </pre></div>
 

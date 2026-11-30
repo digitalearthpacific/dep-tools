@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.1.dev3+g66f3c1529 documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.1.dev4+gf80372482 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=bb0bcbe7"></script>
+      <script src="../../_static/documentation_options.js?v=402e249c"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -75,6 +75,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">metadata</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
@@ -88,22 +89,48 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">xarray</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataArray</span><span class="p">,</span> <span class="n">Dataset</span>
 
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">.aws</span><span class="w"> </span><span class="kn">import</span> <span class="n">object_exists</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">rustac</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.aws</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_s3_bucket_region</span><span class="p">,</span> <span class="n">object_exists</span><span class="p">,</span> <span class="n">s3_store</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.namers</span><span class="w"> </span><span class="kn">import</span> <span class="n">GenericItemPath</span><span class="p">,</span> <span class="n">S3ItemPath</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.processors</span><span class="w"> </span><span class="kn">import</span> <span class="n">Processor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.stac_geoparquet</span><span class="w"> </span><span class="kn">import</span> <span class="n">PARQUET_MEDIA_TYPE</span>
 
 <span class="n">PROCESSING_SCHEMA</span> <span class="o">=</span> <span class="s2">"https://stac-extensions.github.io/processing/v1.3.0/schema.json"</span>
 
 
-<div class="viewcode-block" id="set_derived_from">
-<a class="viewcode-back" href="../../api/dep_tools.stac_utils.html#dep_tools.stac_utils.set_derived_from">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">set_derived_from</span><span class="p">(</span><span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span><span class="p">],</span> <span class="n">ds</span><span class="p">:</span> <span class="n">DataArray</span> <span class="o">|</span> <span class="n">Dataset</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Record the canonical hrefs of source `items` in `ds.attrs["stac_derived_from"]`,</span>
-<span class="sd">    for :func:`get_stac_item` to turn into `derived_from` links."""</span>
-    <span class="n">ds</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"stac_derived_from"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">i</span><span class="o">.</span><span class="n">get_self_href</span><span class="p">()</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">items</span> <span class="k">if</span> <span class="n">i</span><span class="o">.</span><span class="n">get_self_href</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-    <span class="p">]</span>
-    <span class="k">return</span> <span class="n">ds</span></div>
+<div class="viewcode-block" id="write_source_items">
+<a class="viewcode-back" href="../../api/dep_tools.stac_utils.html#dep_tools.stac_utils.write_source_items">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">write_source_items</span><span class="p">(</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">],</span> <span class="n">itempath</span><span class="p">:</span> <span class="n">GenericItemPath</span><span class="p">,</span> <span class="n">item_id</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Asset</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write the source `items` as stac-geoparquet next to the outputs and</span>
+<span class="sd">    return the `source-items` asset for it.</span>
+
+<span class="sd">    Written straight to its final location: S3 if `itempath` is an</span>
+<span class="sd">    :class:`S3ItemPath`, otherwise the local path under `itempath.full_path_prefix`.</span>
+<span class="sd">    """</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">Item</span><span class="p">)</span> <span class="k">else</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">items</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">itempath</span><span class="p">,</span> <span class="n">S3ItemPath</span><span class="p">):</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">itempath</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="s2">"source-items"</span><span class="p">,</span> <span class="n">ext</span><span class="o">=</span><span class="s2">".parquet"</span><span class="p">)</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+        <span class="n">store</span> <span class="o">=</span> <span class="n">s3_store</span><span class="p">(</span>
+            <span class="n">itempath</span><span class="o">.</span><span class="n">bucket</span><span class="p">,</span>
+            <span class="n">get_s3_bucket_region</span><span class="p">(</span><span class="n">itempath</span><span class="o">.</span><span class="n">bucket</span><span class="p">),</span>
+            <span class="n">default_content_type</span><span class="o">=</span><span class="n">PARQUET_MEDIA_TYPE</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">rustac</span><span class="o">.</span><span class="n">write_sync</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">items</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">local</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span>
+            <span class="n">itempath</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="s2">"source-items"</span><span class="p">,</span> <span class="n">ext</span><span class="o">=</span><span class="s2">".parquet"</span><span class="p">,</span> <span class="n">absolute</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">local</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">rustac</span><span class="o">.</span><span class="n">write_sync</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">local</span><span class="o">.</span><span class="n">resolve</span><span class="p">()),</span> <span class="n">items</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Asset</span><span class="p">(</span>
+        <span class="n">href</span><span class="o">=</span><span class="n">itempath</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="s2">"source-items"</span><span class="p">,</span> <span class="n">ext</span><span class="o">=</span><span class="s2">".parquet"</span><span class="p">,</span> <span class="n">absolute</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+        <span class="n">media_type</span><span class="o">=</span><span class="n">PARQUET_MEDIA_TYPE</span><span class="p">,</span>
+        <span class="n">roles</span><span class="o">=</span><span class="p">[</span><span class="s2">"metadata"</span><span class="p">],</span>
+        <span class="n">title</span><span class="o">=</span><span class="s2">"Input STAC Items"</span><span class="p">,</span>
+    <span class="p">)</span></div>
 
 
 
@@ -177,11 +204,21 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">data</span><span class="p">:</span> <span class="n">DataArray</span> <span class="o">|</span> <span class="n">Dataset</span><span class="p">,</span>
         <span class="n">item_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">source_items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span> <span class="o">|</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Create the STAC Item for `data`.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            data: The data the Item describes.</span>
+<span class="sd">            item_id: The identifier passed to the itempath.</span>
+<span class="sd">            source_items: The input STAC Items `data` was made from, see</span>
+<span class="sd">                :func:`get_stac_item`.</span>
+<span class="sd">        """</span>
         <span class="k">return</span> <span class="n">get_stac_item</span><span class="p">(</span>
             <span class="n">itempath</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_itempath</span><span class="p">,</span>
             <span class="n">item_id</span><span class="o">=</span><span class="n">item_id</span><span class="p">,</span>
             <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
+            <span class="n">source_items</span><span class="o">=</span><span class="n">source_items</span><span class="p">,</span>
             <span class="n">collection_url_root</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_collection_url_root</span><span class="p">,</span>
             <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span><span class="p">,</span>
         <span class="p">)</span></div>
@@ -200,6 +237,7 @@
     <span class="n">asset_overrides</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">disable_derived_from</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">processing</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">source_items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create a STAC Item.</span>
@@ -213,8 +251,9 @@
 <span class="sd">      :class:`xarray.Dataset`, raster information is created for each variable.</span>
 <span class="sd">    - The self href of the output is set, using `itempath.stac_path`.</span>
 <span class="sd">    - Provenance: `processing:datetime` is set to the current UTC time (processing</span>
-<span class="sd">      extension). `derived_from` links are added for hrefs in the</span>
-<span class="sd">      `stac_derived_from` attribute of `data` (see :func:`set_derived_from`).</span>
+<span class="sd">      extension). The input Items given as `source_items` are written as a</span>
+<span class="sd">      stac-geoparquet file next to the outputs and added as a `source-items` asset (see</span>
+<span class="sd">      :func:`write_source_items`).</span>
 <span class="sd">      `processing:software` records the source repo and commit, the image and</span>
 <span class="sd">      its tag, and the dep-tools version; `processing:version` is the image tag;</span>
 <span class="sd">      and a `processing-software` link points at the source code at that commit</span>
@@ -237,15 +276,17 @@
 <span class="sd">            `{"visual": {"roles": ["visual"], "title": "True colour image"}}`.</span>
 <span class="sd">            Keys can be any :class:`pystac.Asset` argument (such as `roles`, `title`,</span>
 <span class="sd">            and `media_type`), except `href` and `extra_fields`.</span>
-<span class="sd">        disable_derived_from: Set to True to not add `derived_from` links (which</span>
-<span class="sd">            can be numerous, e.g. one for every scene in an annual composite).</span>
-<span class="sd">            They are added by default.</span>
+<span class="sd">        disable_derived_from: Set to True to not write the input Items or add</span>
+<span class="sd">            the `source-items` asset. They are written by default.</span>
 <span class="sd">        processing: Static processing extension fields describing the product,</span>
 <span class="sd">            without the `processing:` prefix, e.g.</span>
 <span class="sd">            `{"lineage": "Annual GeoMAD of Sentinel-2 L2A ...",</span>
 <span class="sd">            "facility": "Digital Earth Pacific"}`. These are added as</span>
 <span class="sd">            `processing:lineage` etc., and override values derived from the</span>
 <span class="sd">            environment.</span>
+<span class="sd">        source_items: The input STAC Items `data` was made from, as dicts or</span>
+<span class="sd">            :class:`pystac.Item`. Written as the `source-items` asset unless</span>
+<span class="sd">            `disable_derived_from` is set.</span>
 <span class="sd">        **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.</span>
 
 <span class="sd">    Returns:</span>
@@ -300,9 +341,10 @@
         <span class="n">collection</span><span class="o">=</span><span class="n">collection</span><span class="p">,</span>
         <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">disable_derived_from</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">href</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">attrs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stac_derived_from"</span><span class="p">,</span> <span class="p">[]):</span>
-            <span class="n">item</span><span class="o">.</span><span class="n">add_link</span><span class="p">(</span><span class="n">Link</span><span class="p">(</span><span class="s2">"derived_from"</span><span class="p">,</span> <span class="n">href</span><span class="p">,</span> <span class="n">media_type</span><span class="o">=</span><span class="s2">"application/geo+json"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">source_items</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">disable_derived_from</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">add_asset</span><span class="p">(</span>
+            <span class="s2">"source-items"</span><span class="p">,</span> <span class="n">write_source_items</span><span class="p">(</span><span class="n">source_items</span><span class="p">,</span> <span class="n">itempath</span><span class="p">,</span> <span class="n">item_id</span><span class="p">)</span>
+        <span class="p">)</span>
 
     <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"processing:datetime"</span><span class="p">]</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span>
         <span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%SZ"</span>
