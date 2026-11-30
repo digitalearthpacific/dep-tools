@@ -19,7 +19,6 @@ from .stac_utils import (
     set_stac_properties,
     StacCreator,
     copy_stac_properties,
-    set_derived_from,
 )
 from .writers import Writer, AwsDsCogWriter, AwsStacWriter
 
@@ -161,7 +160,6 @@ class StacTask(AreaTask):
             self.processor.process(input_data, **processor_kwargs),
             period=self.period,
         )
-        set_derived_from(items, output_data)
 
         if self.post_processor is not None:
             output_data = self.post_processor.process(output_data)
@@ -169,7 +167,9 @@ class StacTask(AreaTask):
         paths = self.writer.write(output_data, self.id)
 
         if self.stac_creator is not None and self.stac_writer is not None:
-            stac_item = self.stac_creator.process(output_data, self.id)
+            stac_item = self.stac_creator.process(
+                output_data, self.id, source_items=items
+            )
             self.stac_writer.write(stac_item, self.id)
 
         return paths
@@ -254,7 +254,6 @@ class ItemStacTask(Task):
         output_data = copy_stac_properties(
             self.item, self.processor.process(input_data)
         )
-        set_derived_from([self.item], output_data)
 
         if self.post_processor is not None:
             output_data = self.post_processor.process(output_data)
@@ -262,7 +261,9 @@ class ItemStacTask(Task):
         paths = self.writer.write(output_data, self.id)
 
         if self.stac_creator is not None and self.stac_writer is not None:
-            stac_item = self.stac_creator.process(output_data, self.id)
+            stac_item = self.stac_creator.process(
+                output_data, self.id, source_items=[self.item]
+            )
             self.stac_writer.write(stac_item, self.id)
 
         return paths

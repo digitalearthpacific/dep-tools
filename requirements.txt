@@ -6,7 +6,7 @@ dask-gateway
 fiona
 geocube
 geopandas
-moto
+moto[server]
 odc-stac
 odc-algo
 pystac-client
@@ -17,3 +17,5 @@ stackstac
 retry
 tqdm
 xarray
+obstore
+rustac

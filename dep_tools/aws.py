@@ -9,6 +9,8 @@ import boto3
 from botocore.client import BaseClient
 from fiona.io import MemoryFile
 from geopandas import GeoDataFrame
+from obstore.auth.boto3 import Boto3CredentialProvider
+from obstore.store import S3Store
 from odc.geo.xr import to_cog
 from pystac import Item
 from xarray import DataArray, Dataset
@@ -192,3 +194,40 @@ def get_s3_bucket_region(bucket_name: str, client: BaseClient | None = None) -> 
         client: BaseClient = boto3.client("s3")
     response = client.head_bucket(Bucket=bucket_name)
     return response["BucketRegion"]
+
+
+def s3_store(
+    bucket: str,
+    region: str,
+    skip_signature: bool = False,
+    default_content_type: str | None = None,
+) -> S3Store:
+    """An `obstore <https://developmentseed.org/obstore/>`_ store for a bucket.
+
+    Args:
+        bucket: The name of the bucket.
+        region: The region the bucket is in.
+        skip_signature: Set to True for anonymous access. Otherwise boto3's
+            credentials are used (as the rest of dep-tools does, including SSO
+            profiles).
+        default_content_type: The content type for objects written through the
+            store.
+
+    Returns:
+        An :class:`obstore.store.S3Store`.
+    """
+    credentials = (
+        {}
+        if skip_signature
+        else dict(credential_provider=Boto3CredentialProvider(boto3.Session()))
+    )
+    client_options = (
+        {"default_content_type": default_content_type} if default_content_type else {}
+    )
+    return S3Store(
+        bucket,
+        region=region,
+        skip_signature=skip_signature,
+        client_options=client_options,
+        **credentials,
+    )
