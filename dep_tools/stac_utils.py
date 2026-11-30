@@ -254,16 +254,20 @@ def get_stac_item(
     # [-180, ..., 180, ...] when a geometry is split across the antimeridian
     # (or an inverted bbox when left unsplit). Recompute with antimeridian so
     # both geometry and bbox adhere to RFC 7946 §3.1.9 / §5.2 (west > east).
-    if item.geometry and item.geometry.get("type") in (
-        "Polygon",
-        "MultiPolygon",
-        "LineString",
-        "MultiLineString",
-    ):
+    # (antimeridian.bbox only supports polygons.)
+    if item.geometry and item.geometry.get("type") in ("Polygon", "MultiPolygon"):
         fixed = antimeridian.fix_geojson(item.geometry, fix_winding=True)
         if fixed["type"] != item.geometry["type"]:
             item.geometry = fixed
-        item.bbox = antimeridian.bbox(fixed)
+        bbox = antimeridian.bbox(fixed)
+        # Parts on both sides of the antimeridian that don't touch it aren't
+        # seen as crossing, giving a near-global bbox, see
+        # https://github.com/gadomski/antimeridian/issues/134 (and the same
+        # workaround in utils.bbox_across_180). Nothing here is over 180
+        # degrees wide, so that bbox is the wrong way around.
+        if bbox[2] - bbox[0] > 180:
+            bbox = antimeridian.bbox(fixed, force_over_antimeridian=True)
+        item.bbox = bbox
 
     item.set_self_href(itempath.stac_path(item_id, absolute=True))
 
