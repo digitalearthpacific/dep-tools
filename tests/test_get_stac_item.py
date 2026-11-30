@@ -371,3 +371,115 @@ def test_write_source_items_to_s3(monkeypatch):
         assert asset.href.endswith(key)
     finally:
         server.stop()
+
+
+def test_antimeridian_bbox_rfc7946(tmp_path):
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_bounds
+
+    # Tile (66, 20) in EPSG:3832 straddles 180° (~179.97°E to -179.17°W)
+    itempath = GenericItemPath(
+        sensor="s2",
+        dataset_id="geomad",
+        version="1.0.0",
+        time="2025",
+        full_path_prefix=str(tmp_path),
+    )
+    tif_path = Path(itempath.path("66,20", asset_name="red", absolute=True))
+    tif_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Bounds in EPSG:3832 crossing the antimeridian (x=3339584.72 is ~180°)
+    transform = from_bounds(3336000.0, -2080000.0, 3432000.0, -1984000.0, 10, 10)
+    with rasterio.open(
+        tif_path,
+        "w",
+        driver="GTiff",
+        height=10,
+        width=10,
+        count=1,
+        dtype="uint16",
+        crs="EPSG:3832",
+        transform=transform,
+    ) as dst:
+        dst.write(np.ones((1, 10, 10), dtype="uint16"))
+
+    ds = rioxarray.open_rasterio(tif_path).to_dataset(name="red")
+    item = get_stac_item(itempath=itempath, item_id="66,20", data=ds)
+
+    assert item.geometry["type"] == "MultiPolygon"
+    west, south, east, north = item.bbox
+    assert west > east  # RFC 7946 §5.2 antimeridian bbox
+    assert 179.9 < west < 180.0
+    assert -180.0 < east < -179.0
+    assert south < north
+
+
+def test_antimeridian_bbox_already_split_multipolygon(itempath, dataset):
+    # Geometry already split at ±180° (as produced by newer GDAL / rio-stac)
+    split_geom = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            [
+                [
+                    [179.96779787822723, -18.477669425954506],
+                    [179.96779787822723, -17.65281330691017],
+                    [180.0, -17.65281330691017],
+                    [180.0, -18.477669425954506],
+                    [179.96779787822723, -18.477669425954506],
+                ]
+            ],
+            [
+                [
+                    [-179.169819449018, -17.65281330691017],
+                    [-179.169819449018, -18.477669425954506],
+                    [-180.0, -18.477669425954506],
+                    [-180.0, -17.65281330691017],
+                    [-179.169819449018, -17.65281330691017],
+                ]
+            ],
+        ],
+    }
+    ds = dataset.assign_attrs(stac_geometry=split_geom)
+    item = get_stac_item(itempath, "12,34", ds, set_geometry_from_input=True)
+
+    assert item.bbox == pytest.approx(
+        [179.96779787822723, -18.477669425954506, -179.169819449018, -17.65281330691017]
+    )
+
+
+def test_antimeridian_bbox_parts_either_side(itempath, dataset):
+    # Parts on both sides of the antimeridian, neither touching it, see
+    # https://github.com/gadomski/antimeridian/issues/134
+    def box(west, south, east, north):
+        return [
+            [
+                [west, south],
+                [east, south],
+                [east, north],
+                [west, north],
+                [west, south],
+            ]
+        ]
+
+    geom = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            box(179.5, -19.0, 179.97, -18.5),
+            box(-179.93, -19.0, -179.8, -18.6),
+        ],
+    }
+    ds = dataset.assign_attrs(stac_geometry=geom)
+    item = get_stac_item(itempath, "12,34", ds, set_geometry_from_input=True)
+
+    assert item.bbox == pytest.approx([179.5, -19.0, -179.8, -18.5])
+
+
+def test_line_geometry_keeps_raster_bbox(itempath, dataset):
+    # antimeridian.bbox doesn't support lines, so the bbox is left alone
+    geom = {"type": "LineString", "coordinates": [[179.0, -17.0], [-179.0, -18.0]]}
+    ds = dataset.assign_attrs(stac_geometry=geom)
+    item = get_stac_item(itempath, "12,34", ds, set_geometry_from_input=True)
+
+    assert item.geometry == geom
+    assert item.bbox == get_stac_item(itempath, "12,34", dataset).bbox
