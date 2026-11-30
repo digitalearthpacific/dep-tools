@@ -338,3 +338,40 @@ def test_antimeridian_bbox_already_split_multipolygon(itempath, dataset):
     assert item.bbox == pytest.approx(
         [179.96779787822723, -18.477669425954506, -179.169819449018, -17.65281330691017]
     )
+
+
+def test_antimeridian_bbox_parts_either_side(itempath, dataset):
+    # Parts on both sides of the antimeridian, neither touching it, see
+    # https://github.com/gadomski/antimeridian/issues/134
+    def box(west, south, east, north):
+        return [
+            [
+                [west, south],
+                [east, south],
+                [east, north],
+                [west, north],
+                [west, south],
+            ]
+        ]
+
+    geom = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            box(179.5, -19.0, 179.97, -18.5),
+            box(-179.93, -19.0, -179.8, -18.6),
+        ],
+    }
+    ds = dataset.assign_attrs(stac_geometry=geom)
+    item = get_stac_item(itempath, "12,34", ds, set_geometry_from_input=True)
+
+    assert item.bbox == pytest.approx([179.5, -19.0, -179.8, -18.5])
+
+
+def test_line_geometry_keeps_raster_bbox(itempath, dataset):
+    # antimeridian.bbox doesn't support lines, so the bbox is left alone
+    geom = {"type": "LineString", "coordinates": [[179.0, -17.0], [-179.0, -18.0]]}
+    ds = dataset.assign_attrs(stac_geometry=geom)
+    item = get_stac_item(itempath, "12,34", ds, set_geometry_from_input=True)
+
+    assert item.geometry == geom
+    assert item.bbox == get_stac_item(itempath, "12,34", dataset).bbox
