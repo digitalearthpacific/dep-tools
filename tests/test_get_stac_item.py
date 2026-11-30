@@ -14,7 +14,7 @@ from xarray import Dataset
 
 from dep_tools.namers import GenericItemPath
 
-from dep_tools.stac_utils import get_stac_item, set_derived_from, write_source_items
+from dep_tools.stac_utils import get_stac_item, write_source_items
 from dep_tools.namers import S3ItemPath
 from dep_tools.utils import join_path_or_url
 
@@ -275,8 +275,7 @@ def _source_items() -> list[Item]:
 
 
 def test_source_items_asset(tmp_itempath, dataset):
-    data = set_derived_from(_source_items(), dataset)
-    item = get_stac_item(tmp_itempath, "12,34", data)
+    item = get_stac_item(tmp_itempath, "12,34", dataset, source_items=_source_items())
 
     asset = item.assets["source-items"]
     assert asset.media_type == "application/vnd.apache.parquet"
@@ -295,8 +294,13 @@ def test_source_items_asset(tmp_itempath, dataset):
 
 
 def test_disable_derived_from(tmp_itempath, dataset):
-    data = set_derived_from(_source_items(), dataset)
-    item = get_stac_item(tmp_itempath, "12,34", data, disable_derived_from=True)
+    item = get_stac_item(
+        tmp_itempath,
+        "12,34",
+        dataset,
+        source_items=_source_items(),
+        disable_derived_from=True,
+    )
     assert "source-items" not in item.assets
     parquet = tmp_itempath.path("12,34", "source-items", ext=".parquet", absolute=True)
     assert not Path(parquet).exists()
@@ -307,10 +311,13 @@ def test_disable_derived_from(tmp_itempath, dataset):
 def test_disable_derived_from_via_stac_creator(tmp_itempath, dataset):
     from dep_tools.stac_utils import StacCreator
 
-    data = set_derived_from(_source_items(), dataset)
-    off = StacCreator(tmp_itempath, disable_derived_from=True).process(data, "12,34")
+    items = _source_items()
+    off = StacCreator(tmp_itempath, disable_derived_from=True).process(
+        dataset, "12,34", source_items=items
+    )
     assert "source-items" not in off.assets
-    assert "source-items" in StacCreator(tmp_itempath).process(data, "12,34").assets
+    on = StacCreator(tmp_itempath).process(dataset, "12,34", source_items=items)
+    assert "source-items" in on.assets
 
 
 def test_write_source_items_to_s3(monkeypatch):
@@ -340,9 +347,7 @@ def test_write_source_items_to_s3(monkeypatch):
                 "default_content_type": "application/vnd.apache.parquet",
             },
         )
-        monkeypatch.setattr(
-            "dep_tools.stac_utils.geoparquet.s3_store", lambda *a, **k: store
-        )
+        monkeypatch.setattr("dep_tools.stac_utils.s3_store", lambda *a, **k: store)
         monkeypatch.setattr(
             "dep_tools.stac_utils.get_s3_bucket_region", lambda b: "us-west-2"
         )
@@ -354,9 +359,7 @@ def test_write_source_items_to_s3(monkeypatch):
             time="2021",
             full_path_prefix="https://test-bucket.s3.us-west-2.amazonaws.com/",
         )
-        asset = write_source_items(
-            [i.to_dict() for i in _source_items()], itempath, "12,34"
-        )
+        asset = write_source_items(_source_items(), itempath, "12,34")
 
         key = itempath.path("12,34", "source-items", ext=".parquet")
         assert [

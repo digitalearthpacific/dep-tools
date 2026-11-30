@@ -5,7 +5,7 @@ import obstore
 import rustac
 from obstore.store import MemoryStore
 
-from dep_tools.geoparquet import read_stac_items, write_stac_geoparquet
+from dep_tools.stac_geoparquet import read_stac_items, write_stac_geoparquet
 
 
 def _item(i: int) -> dict:

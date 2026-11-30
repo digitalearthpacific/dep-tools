@@ -9,7 +9,7 @@ name = "dep-tools"
 requires-python = ">=3.11"
 
 [project.scripts]
-dep-stac-geoparquet = "dep_tools.geoparquet:main"
+dep-stac-geoparquet = "dep_tools.stac_geoparquet:main"
 
 [tool.setuptools]
 packages = ["dep_tools"]

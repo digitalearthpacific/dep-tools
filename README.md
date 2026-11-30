@@ -24,7 +24,7 @@ tiling schemes for DE Pacific products at 10 or 30 meter resolution.
 
 ### STAC to stac-geoparquet
 
-[dep_tools/geoparquet.py](dep_tools/geoparquet.py) streams STAC items into a
+[dep_tools/stac_geoparquet.py](dep_tools/stac_geoparquet.py) streams STAC items into a
 [stac-geoparquet](https://github.com/stac-utils/stac-geoparquet) file with
 [rustac](https://github.com/stac-utils/rustac-py) and
 [obstore](https://developmentseed.org/obstore/). `write_stac_geoparquet` writes

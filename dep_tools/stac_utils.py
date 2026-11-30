@@ -18,25 +18,16 @@ from xarray import DataArray, Dataset
 
 import rustac
 
-from .aws import get_s3_bucket_region, object_exists
-from . import geoparquet
+from .aws import get_s3_bucket_region, object_exists, s3_store
 from .namers import GenericItemPath, S3ItemPath
 from .processors import Processor
+from .stac_geoparquet import PARQUET_MEDIA_TYPE
 
 PROCESSING_SCHEMA = "https://stac-extensions.github.io/processing/v1.3.0/schema.json"
 
 
-def set_derived_from(items: list[Item], ds: DataArray | Dataset):
-    """Record the source `items` in `ds.attrs["stac_source_items"]`, for
-    :func:`get_stac_item` to write as a stac-geoparquet `source-items` asset."""
-    ds.attrs["stac_source_items"] = [
-        i.to_dict() if isinstance(i, Item) else i for i in items
-    ]
-    return ds
-
-
 def write_source_items(
-    items: list[dict], itempath: GenericItemPath, item_id: str
+    items: list[Item | dict], itempath: GenericItemPath, item_id: str
 ) -> Asset:
     """Write the source `items` as stac-geoparquet next to the outputs and
     return the `source-items` asset for it.
@@ -44,10 +35,13 @@ def write_source_items(
     Written straight to its final location: S3 if `itempath` is an
     :class:`S3ItemPath`, otherwise the local path under `itempath.full_path_prefix`.
     """
+    items = [i.to_dict() if isinstance(i, Item) else i for i in items]
     if isinstance(itempath, S3ItemPath):
         key = itempath.path(item_id, "source-items", ext=".parquet").lstrip("/")
-        store = geoparquet.s3_store(
-            itempath.bucket, get_s3_bucket_region(itempath.bucket)
+        store = s3_store(
+            itempath.bucket,
+            get_s3_bucket_region(itempath.bucket),
+            default_content_type=PARQUET_MEDIA_TYPE,
         )
         rustac.write_sync(key, items, store=store)
     else:
@@ -58,7 +52,7 @@ def write_source_items(
         rustac.write_sync(str(local.resolve()), items)
     return Asset(
         href=itempath.path(item_id, "source-items", ext=".parquet", absolute=True),
-        media_type=geoparquet.PARQUET_MEDIA_TYPE,
+        media_type=PARQUET_MEDIA_TYPE,
         roles=["metadata"],
         title="Input STAC Items",
     )
@@ -130,11 +124,21 @@ class StacCreator(Processor):
         self,
         data: DataArray | Dataset,
         item_id: str,
+        source_items: list[Item | dict] | None = None,
     ) -> Item | str:
+        """Create the STAC Item for `data`.
+
+        Args:
+            data: The data the Item describes.
+            item_id: The identifier passed to the itempath.
+            source_items: The input STAC Items `data` was made from, see
+                :func:`get_stac_item`.
+        """
         return get_stac_item(
             itempath=self._itempath,
             item_id=item_id,
             data=data,
+            source_items=source_items,
             collection_url_root=self._collection_url_root,
             **self._kwargs,
         )
@@ -149,6 +153,7 @@ def get_stac_item(
     asset_overrides: dict[str, dict] | None = None,
     disable_derived_from: bool = False,
     processing: dict[str, str] | None = None,
+    source_items: list[Item | dict] | None = None,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -162,9 +167,8 @@ def get_stac_item(
       :class:`xarray.Dataset`, raster information is created for each variable.
     - The self href of the output is set, using `itempath.stac_path`.
     - Provenance: `processing:datetime` is set to the current UTC time (processing
-      extension). The input Items in the `stac_source_items` attribute of
-      `data` (see :func:`set_derived_from`) are written as a stac-geoparquet
-      file next to the outputs and added as a `source-items` asset (see
+      extension). The input Items given as `source_items` are written as a
+      stac-geoparquet file next to the outputs and added as a `source-items` asset (see
       :func:`write_source_items`).
       `processing:software` records the source repo and commit, the image and
       its tag, and the dep-tools version; `processing:version` is the image tag;
@@ -196,6 +200,9 @@ def get_stac_item(
             "facility": "Digital Earth Pacific"}`. These are added as
             `processing:lineage` etc., and override values derived from the
             environment.
+        source_items: The input STAC Items `data` was made from, as dicts or
+            :class:`pystac.Item`. Written as the `source-items` asset unless
+            `disable_derived_from` is set.
         **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
 
     Returns:
@@ -250,7 +257,6 @@ def get_stac_item(
         collection=collection,
         **kwargs,
     )
-    source_items = data.attrs.get("stac_source_items")
     if source_items and not disable_derived_from:
         item.add_asset(
             "source-items", write_source_items(source_items, itempath, item_id)
