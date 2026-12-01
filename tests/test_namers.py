@@ -1,6 +1,6 @@
 import pytest
 from datetime import datetime
-from dep_tools.namers import DailyItemPath, DepItemPath
+from dep_tools.namers import DailyItemPath, DepItemPath, S3ItemPath
 
 bucket = "test-bucket"
 sensor = "ls"
@@ -132,3 +132,14 @@ def test_daily_path_datetime(s3):
         dailyItemPath.path(item_id, asset_name)
         == "dep_ls_wofs/1-0-1/001/002/2025/07/28/dep_ls_wofs_001_002_2025-07-28_mean.tif"
     )
+
+
+def test_s3_item_path_region_skips_the_lookup(monkeypatch):
+    """With a region, hrefs are built without a HeadBucket request."""
+
+    def lookup(bucket):
+        raise AssertionError("looked up the region")
+
+    monkeypatch.setattr("dep_tools.namers.get_s3_bucket_region", lookup)
+    itempath = S3ItemPath(bucket, sensor, dataset_id, version, time, region="us-east-1")
+    assert itempath.full_path_prefix == f"https://{bucket}.s3.us-east-1.amazonaws.com/"

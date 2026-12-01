@@ -49,7 +49,7 @@ def write_source_items(
         key = itempath.path(item_id, "source-items", ext=".parquet").lstrip("/")
         store = s3_store(
             itempath.bucket,
-            get_s3_bucket_region(itempath.bucket),
+            itempath.region or get_s3_bucket_region(itempath.bucket),
             default_content_type=PARQUET_MEDIA_TYPE,
         )
         rustac.write_sync(key, items, store=store)
