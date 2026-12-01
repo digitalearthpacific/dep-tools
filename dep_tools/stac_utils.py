@@ -26,6 +26,14 @@ from .stac_geoparquet import PARQUET_MEDIA_TYPE
 
 PROCESSING_SCHEMA = "https://stac-extensions.github.io/processing/v1.3.0/schema.json"
 
+DEFAULT_PROVIDERS = [
+    {
+        "name": "Digital Earth Pacific",
+        "roles": ["producer", "processor"],
+        "url": "https://digitalearthpacific.org",
+    }
+]
+
 
 def write_source_items(
     items: list[Item | dict], itempath: GenericItemPath, item_id: str
@@ -59,12 +67,13 @@ def write_source_items(
     )
 
 
-def _processing_from_env() -> tuple[dict[str, str], str | None, str | None]:
+def _processing_from_env() -> tuple[dict[str, str], str | None, str | None, str | None]:
     """Processing extension info from the environment.
 
-    Uses the IMAGE_TAG (e.g. ``ghcr.io/org/repo:1.0.0``), COMMIT and IMAGE_REPO
-    (e.g. ``https://github.com/org/repo/tree/<commit>/``) environment variables
-    set in the processing image. Unset or empty variables are skipped.
+    Uses the IMAGE_TAG (e.g. ``ghcr.io/org/repo:1.0.0``), COMMIT, IMAGE_REPO
+    (e.g. ``https://github.com/org/repo/tree/<commit>/``), and
+    ARGO_WORKFLOW_NAME / PROCESSING_RUN_ID environment variables set in the
+    processing container. Unset or empty variables are skipped.
 
     Returns:
         - ``processing:software``: software name to version, e.g.
@@ -73,11 +82,17 @@ def _processing_from_env() -> tuple[dict[str, str], str | None, str | None]:
           dep-tools version is always included.
         - ``processing:version``: the image tag, if there is one.
         - The URL of the source code at the commit (IMAGE_REPO), if set.
+        - ``dep:run_id``: the workflow/execution run ID, if set.
     """
     software = {}
     image = os.environ.get("IMAGE_TAG")
     commit = os.environ.get("COMMIT")
     code_url = os.environ.get("IMAGE_REPO") or None
+    run_id = (
+        os.environ.get("ARGO_WORKFLOW_NAME")
+        or os.environ.get("PROCESSING_RUN_ID")
+        or None
+    )
 
     if commit:
         # The repo, without any /tree/<commit> suffix, names the code
@@ -97,7 +112,7 @@ def _processing_from_env() -> tuple[dict[str, str], str | None, str | None]:
     except metadata.PackageNotFoundError:
         pass
 
-    return software, version, code_url
+    return software, version, code_url, run_id
 
 
 class StacCreator(Processor):
@@ -155,6 +170,8 @@ def get_stac_item(
     disable_derived_from: bool = False,
     processing: dict[str, str] | None = None,
     source_items: list[Item | dict] | None = None,
+    providers: list[dict] | None = None,
+    parameters: dict | None = None,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -267,11 +284,19 @@ def get_stac_item(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     item.stac_extensions.append(PROCESSING_SCHEMA)
-    software, version, code_url = _processing_from_env()
+    software, version, code_url, run_id = _processing_from_env()
     if software:
         item.properties["processing:software"] = software
     if version:
         item.properties["processing:version"] = version
+    if run_id:
+        item.properties["dep:run_id"] = run_id
+    if parameters:
+        item.properties["dep:parameters"] = parameters
+    if providers is None:
+        item.properties.setdefault("providers", [dict(p) for p in DEFAULT_PROVIDERS])
+    elif providers:
+        item.properties["providers"] = providers
     for key, value in (processing or {}).items():
         item.properties[f"processing:{key.removeprefix('processing:')}"] = value
     if code_url:
