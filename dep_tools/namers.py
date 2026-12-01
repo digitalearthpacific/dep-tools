@@ -176,6 +176,9 @@ class S3ItemPath(GenericItemPath):
 
     Attributes:
         bucket: The name of the bucket.
+        region: The bucket's region. If None, it is looked up (with a
+            HeadBucket request) when needed. Set it for S3-compatible APIs
+            that don't support HeadBucket, such as Source Cooperative's.
     """
 
     def __init__(
@@ -189,6 +192,7 @@ class S3ItemPath(GenericItemPath):
         zero_pad_numbers: bool = True,
         full_path_prefix: str | None = None,
         make_hrefs_https: bool = True,
+        region: str | None = None,
     ):
         super().__init__(
             sensor=sensor,
@@ -199,10 +203,11 @@ class S3ItemPath(GenericItemPath):
             zero_pad_numbers=zero_pad_numbers,
         )
         self.bucket = bucket
+        self.region = region
         if full_path_prefix is not None:
             self.full_path_prefix = full_path_prefix
         elif make_hrefs_https:
-            aws_region = get_s3_bucket_region(bucket)
+            aws_region = region or get_s3_bucket_region(bucket)
             # E.g., https://dep-public-prod.s3.us-west-2.amazonaws.com/
             self.full_path_prefix = f"https://{bucket}.s3.{aws_region}.amazonaws.com/"
         else:

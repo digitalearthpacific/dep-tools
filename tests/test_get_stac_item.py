@@ -348,9 +348,12 @@ def test_write_source_items_to_s3(monkeypatch):
             },
         )
         monkeypatch.setattr("dep_tools.stac_utils.s3_store", lambda *a, **k: store)
-        monkeypatch.setattr(
-            "dep_tools.stac_utils.get_s3_bucket_region", lambda b: "us-west-2"
-        )
+
+        # The itempath's region is used, without a HeadBucket request.
+        def lookup(bucket):
+            raise AssertionError("looked up the region")
+
+        monkeypatch.setattr("dep_tools.stac_utils.get_s3_bucket_region", lookup)
         itempath = S3ItemPath(
             bucket="test-bucket",
             sensor="spysat",
@@ -358,6 +361,7 @@ def test_write_source_items_to_s3(monkeypatch):
             version="1.0.0",
             time="2021",
             full_path_prefix="https://test-bucket.s3.us-west-2.amazonaws.com/",
+            region="us-west-2",
         )
         asset = write_source_items(_source_items(), itempath, "12,34")
 
