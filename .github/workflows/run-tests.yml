@@ -22,12 +22,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check linting
-        uses: psf/black@stable
-        id: action_black
-        with:
-          options: "--check" 
-          src: "./dep_tools"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+
+      # black's version comes from uv.lock.
+      - name: Check formatting
+        run: uv run --locked --only-group lint black --check dep_tools
 
   testing:
     runs-on: ubuntu-latest
