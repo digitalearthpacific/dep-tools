@@ -12,6 +12,10 @@ on:
   #   types:
   #     - created
 
+# uv's cache and the checkout are on different filesystems in the container, so it can't hardlink.
+env:
+  UV_LINK_MODE: copy
+
 jobs:
   linting:
     runs-on: ubuntu-latest
