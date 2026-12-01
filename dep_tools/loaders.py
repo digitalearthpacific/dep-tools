@@ -121,7 +121,7 @@ class OdcLoader(StacLoader):
             if areas is None:
                 warnings.warn("clip_to_area is True but areas is None, ignoring")
 
-            geom = Geometry(areas.geometry.unary_union, crs=areas.crs)
+            geom = Geometry(areas.geometry.union_all(), crs=areas.crs)
             ds = ds.odc.mask(geom)
 
         if not self._load_as_dataset:
