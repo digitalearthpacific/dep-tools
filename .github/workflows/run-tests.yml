@@ -29,18 +29,14 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.0
 
-      # black's version comes from uv.lock.
+      # black's version is pinned in pyproject.toml.
       - name: Check formatting
-        run: uv run --locked --only-group lint black --check dep_tools
+        run: uv run --only-group lint black --check dep_tools
 
   testing:
     runs-on: ubuntu-latest
     container:
       image: python:3.12-bookworm
-    strategy:
-      matrix:
-        # The lock gives reproducible runs. Upgrading tests the newest versions, which is what users get.
-        sync: ["--locked", "--upgrade"]
     steps:
 
       - name: Checkout code
@@ -53,7 +49,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv sync ${{ matrix.sync }}
+          # No lock file, so this installs the newest versions pyproject.toml allows, as users get.
+          uv sync
           uv pip list
 
       - name: Run tests

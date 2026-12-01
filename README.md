@@ -17,15 +17,15 @@ $ pip install git+https://github.com/digitalearthpacific/dep-tools.git
 
 ## Development
 
-Dependencies are managed with [uv](https://docs.astral.sh/uv/). `pyproject.toml`
-lists them, and `uv.lock` pins the versions used in development and CI (users
-get the newest versions allowed by `pyproject.toml`).
+Dependencies are managed with [uv](https://docs.astral.sh/uv/) and listed in
+`pyproject.toml`. There's no lock file: development and CI use the newest
+versions `pyproject.toml` allows, as users do.
 
 ```
 $ uv sync                # Install dep-tools and the test dependencies
 $ uv run pytest tests    # Run the tests
 $ uv sync --group docs   # Add the docs dependencies
-$ uv lock --upgrade      # Update uv.lock to the newest versions
+$ uv sync --upgrade      # Update to the newest versions
 ```
 
 ## What is here
