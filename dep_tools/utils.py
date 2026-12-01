@@ -211,9 +211,9 @@ def _fix_geometry(geometry):
         )
     match geometry.geom_type:
         case "Polygon":
-            geometry = fix_polygon(geometry)
+            geometry = fix_polygon(geometry, fix_winding=True)
         case "MultiPolygon":
-            geometry = fix_multi_polygon(geometry)
+            geometry = fix_multi_polygon(geometry, fix_winding=True)
         case "LineString":
             geometry = fix_line_string(geometry)
         case "MultiLineString":

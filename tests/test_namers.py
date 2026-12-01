@@ -31,15 +31,19 @@ def test_log_path():
     "time, expected",
     [
         ("2045", "dep_ls_wofs/1-0-1/001/002/2045/dep_ls_wofs_001_002_2045_mean.tif"),
-        ("1999/2000", "dep_ls_wofs/1-0-1/001/002/1999_2000/dep_ls_wofs_001_002_1999_2000_mean.tif"),
-        ("2023-01/2023-02", "dep_ls_wofs/1-0-1/001/002/2023-01_2023-02/dep_ls_wofs_001_002_2023-01_2023-02_mean.tif"),
-    ],)
+        (
+            "1999/2000",
+            "dep_ls_wofs/1-0-1/001/002/1999_2000/dep_ls_wofs_001_002_1999_2000_mean.tif",
+        ),
+        (
+            "2023-01/2023-02",
+            "dep_ls_wofs/1-0-1/001/002/2023-01_2023-02/dep_ls_wofs_001_002_2023-01_2023-02_mean.tif",
+        ),
+    ],
+)
 def test_split_date(time, expected):
     split_testItemPath = DepItemPath(sensor, dataset_id, version, time)
-    assert (
-        split_testItemPath.path(item_id, asset_name)
-        == expected
-    )
+    assert split_testItemPath.path(item_id, asset_name) == expected
 
 
 def test_basename():

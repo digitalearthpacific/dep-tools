@@ -134,3 +134,6 @@ dmypy.json
 
 # Ignore cached geopackage files
 *.gpkg
+
+# uv lock file. dep-tools is a library, so it isn't committed: development and CI use the newest versions.
+uv.lock

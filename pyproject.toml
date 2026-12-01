@@ -3,22 +3,60 @@ requires = ["setuptools>=64", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-dynamic = ["version", "dependencies", "optional-dependencies"]
+dynamic = ["version"]
 license = {file = "LICENSE"}
 name = "dep-tools"
 requires-python = ">=3.11"
+dependencies = [
+    "antimeridian>=0.5,<0.6",
+    "boto3>=1.44,<2",
+    "botocore>=1.44,<2",
+    "dask[array]>=2026.11", # For lazy (chunked) loading with odc-stac.
+    "fiona>=1.10,<2",
+    "geopandas>=1.2,<2",
+    "numpy>=2.4,<3",
+    "obstore>=0.12,<0.13",
+    "odc-algo>=1.2,<2",
+    "odc-geo>=0.5,<0.6",
+    "odc-stac>=0.5,<0.6",
+    "pandas>=3.1,<4",
+    "planetary-computer>=1.0,<2",
+    "pystac>=1.16,<2",
+    "pystac-client>=0.9,<0.10",
+    "rasterio>=1.4,<2",
+    "retry>=0.9.2,<0.10",
+    "rio-stac>=0.8,<0.13",
+    "rioxarray>=0.19,<0.26",
+    "rustac>=0.9.5,<0.10",
+    "shapely>=2.2,<3",
+    "stackstac>=0.5,<0.6",
+    "xarray>=2026.9",
+]
 
 [project.scripts]
 dep-stac-geoparquet = "dep_tools.stac_geoparquet:main"
 
+# Development only, not installed for users. uv syncs the dev group by default.
+[dependency-groups]
+dev = [{include-group = "lint"}, {include-group = "test"}]
+lint = [
+    "black==26.10.1", # Exact: releases change the formatting. Keep in sync with .pre-commit-config.yaml.
+]
+test = [
+    "moto[server]>=5.2,<6", # A local S3 server, because the in-process moto mock can't intercept obstore.
+    "pytest>=9.2,<10",
+]
+docs = [
+    "myst-parser>=5.2,<6",
+    "nbsphinx>=0.9,<0.10",
+    "nbsphinx-link>=1.4,<2",
+    "sphinx>=9.0,<10",
+    "sphinx-autodoc-typehints>=3.6,<4",
+    "sphinx-rtd-theme>=3.1,<4",
+]
+
 [tool.setuptools]
 packages = ["dep_tools"]
-
-[tool.setuptools.dynamic]
-dependencies = { file = ["requirements.txt"] }
-
-[tool.setuptools.dynamic.optional-dependencies.docs]
-file = ["docs/requirements.txt"]
 
 # The version comes from the git tag (e.g. v0.6.1 -> 0.6.1; untagged commits get
 # a .devN+g<sha> suffix). The fallback is only used without git metadata.

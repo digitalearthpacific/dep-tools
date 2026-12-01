@@ -15,6 +15,19 @@ dep-tools itself can be installed using pip:
 $ pip install git+https://github.com/digitalearthpacific/dep-tools.git
 ```
 
+## Development
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/) and listed in
+`pyproject.toml`. There's no lock file: development and CI use the newest
+versions `pyproject.toml` allows, as users do.
+
+```
+$ uv sync                # Install dep-tools and the test dependencies
+$ uv run pytest tests    # Run the tests
+$ uv sync --group docs   # Add the docs dependencies
+$ uv sync --upgrade      # Update to the newest versions
+```
+
 ## What is here
 
 ### Grid definition
