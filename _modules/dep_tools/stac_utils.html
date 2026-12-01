@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev10+gbc64886dc documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev11+g16fe6e441 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=9a6b5e14"></script>
+      <script src="../../_static/documentation_options.js?v=99848436"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -123,7 +123,7 @@
         <span class="n">key</span> <span class="o">=</span> <span class="n">itempath</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="s2">"source-items"</span><span class="p">,</span> <span class="n">ext</span><span class="o">=</span><span class="s2">".parquet"</span><span class="p">)</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
         <span class="n">store</span> <span class="o">=</span> <span class="n">s3_store</span><span class="p">(</span>
             <span class="n">itempath</span><span class="o">.</span><span class="n">bucket</span><span class="p">,</span>
-            <span class="n">get_s3_bucket_region</span><span class="p">(</span><span class="n">itempath</span><span class="o">.</span><span class="n">bucket</span><span class="p">),</span>
+            <span class="n">itempath</span><span class="o">.</span><span class="n">region</span> <span class="ow">or</span> <span class="n">get_s3_bucket_region</span><span class="p">(</span><span class="n">itempath</span><span class="o">.</span><span class="n">bucket</span><span class="p">),</span>
             <span class="n">default_content_type</span><span class="o">=</span><span class="n">PARQUET_MEDIA_TYPE</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">rustac</span><span class="o">.</span><span class="n">write_sync</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">items</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
