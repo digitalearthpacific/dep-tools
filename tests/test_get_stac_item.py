@@ -483,3 +483,47 @@ def test_line_geometry_keeps_raster_bbox(itempath, dataset):
 
     assert item.geometry == geom
     assert item.bbox == get_stac_item(itempath, "12,34", dataset).bbox
+
+
+def test_default_and_custom_providers(itempath, dataset):
+    default_item = get_stac_item(itempath, "12,34", dataset)
+    assert default_item.properties["providers"] == [
+        {
+            "name": "Digital Earth Pacific",
+            "roles": ["producer", "processor"],
+            "url": "https://digitalearthpacific.org",
+        }
+    ]
+
+    custom = [{"name": "SPC", "roles": ["host"], "url": "https://spc.int"}]
+    custom_item = get_stac_item(itempath, "12,34", dataset, providers=custom)
+    assert custom_item.properties["providers"] == custom
+
+    empty_item = get_stac_item(itempath, "12,34", dataset, providers=[])
+    assert "providers" not in empty_item.properties
+
+
+def test_run_id_from_env(itempath, dataset, monkeypatch):
+    monkeypatch.delenv("ARGO_WORKFLOW_NAME", raising=False)
+    monkeypatch.delenv("PROCESSING_RUN_ID", raising=False)
+    assert "dep:run_id" not in get_stac_item(itempath, "12,34", dataset).properties
+
+    monkeypatch.setenv("PROCESSING_RUN_ID", "local-run-1")
+    assert (
+        get_stac_item(itempath, "12,34", dataset).properties["dep:run_id"]
+        == "local-run-1"
+    )
+
+    monkeypatch.setenv("ARGO_WORKFLOW_NAME", "sentinel-2-geomad-abcde")
+    assert (
+        get_stac_item(itempath, "12,34", dataset).properties["dep:run_id"]
+        == "sentinel-2-geomad-abcde"
+    )
+
+
+def test_structured_parameters(itempath, dataset):
+    from dep_tools.stac_utils import StacCreator
+
+    params = {"collection": "sentinel-2-l2a", "include_s2_jp2": True, "scale": 0.0001}
+    item = StacCreator(itempath, parameters=params).process(dataset, "12,34")
+    assert item.properties["dep:parameters"] == params
