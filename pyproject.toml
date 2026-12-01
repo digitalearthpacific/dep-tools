@@ -3,25 +3,57 @@ requires = ["setuptools>=64", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-dynamic = ["version", "dependencies", "optional-dependencies"]
+dynamic = ["version"]
 license = {file = "LICENSE"}
 name = "dep-tools"
 requires-python = ">=3.11"
+dependencies = [
+    "antimeridian",
+    "boto3",
+    "botocore",
+    "dask[array]", # For lazy (chunked) loading with odc-stac.
+    "fiona",
+    "geopandas",
+    "numpy",
+    "obstore",
+    "odc-algo",
+    "odc-geo",
+    "odc-stac",
+    "pandas",
+    "planetary-computer",
+    "pystac",
+    "pystac-client",
+    "rasterio",
+    "retry",
+    "rio-stac>=0.8.0",
+    "rioxarray",
+    "rustac",
+    "shapely",
+    "stackstac",
+    "xarray",
+]
 
 [project.scripts]
 dep-stac-geoparquet = "dep_tools.stac_geoparquet:main"
 
+# Development only, not installed for users. uv syncs the dev group by default.
+[dependency-groups]
+dev = [{include-group = "test"}]
+test = [
+    "moto[server]", # A local S3 server, because the in-process moto mock can't intercept obstore.
+    "pytest",
+]
+docs = [
+    "myst-parser",
+    "nbsphinx",
+    "nbsphinx-link",
+    "sphinx",
+    "sphinx-autodoc-typehints",
+    "sphinx-rtd-theme",
+]
+
 [tool.setuptools]
 packages = ["dep_tools"]
-
-[tool.setuptools.dynamic]
-dependencies = { file = ["requirements.txt"] }
-
-[tool.setuptools.dynamic.optional-dependencies.docs]
-file = ["docs/requirements.txt"]
-
-[tool.setuptools.dynamic.optional-dependencies.test]
-file = ["tests/requirements.txt"]
 
 # The version comes from the git tag (e.g. v0.6.1 -> 0.6.1; untagged commits get
 # a .devN+g<sha> suffix). The fallback is only used without git metadata.

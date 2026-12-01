@@ -21,11 +21,14 @@ jobs:
         with:
           fetch-depth: 0 # tags, for the setuptools-scm version
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+
       - name: Install dependencies
-        run: pip install -r docs/requirements.txt .
+        run: uv sync --locked --group docs
 
       - name: Build docs
-        run: sphinx-build -b html docs docs/_build/html
+        run: uv run --no-sync sphinx-build -b html docs docs/_build/html
 
       # PRs only check that the docs build; publish from main only
       - name: Deploy to GitHub Pages
