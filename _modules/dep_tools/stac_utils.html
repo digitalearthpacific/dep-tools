@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev9+g8ca805077 documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev10+gbc64886dc documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=4e8dbb71"></script>
+      <script src="../../_static/documentation_options.js?v=9a6b5e14"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -98,6 +98,14 @@
 
 <span class="n">PROCESSING_SCHEMA</span> <span class="o">=</span> <span class="s2">"https://stac-extensions.github.io/processing/v1.3.0/schema.json"</span>
 
+<span class="n">DEFAULT_PROVIDERS</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span>
+        <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Digital Earth Pacific"</span><span class="p">,</span>
+        <span class="s2">"roles"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"producer"</span><span class="p">,</span> <span class="s2">"processor"</span><span class="p">],</span>
+        <span class="s2">"url"</span><span class="p">:</span> <span class="s2">"https://digitalearthpacific.org"</span><span class="p">,</span>
+    <span class="p">}</span>
+<span class="p">]</span>
+
 
 <div class="viewcode-block" id="write_source_items">
 <a class="viewcode-back" href="../../api/dep_tools.stac_utils.html#dep_tools.stac_utils.write_source_items">[docs]</a>
@@ -134,12 +142,13 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_processing_from_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_processing_from_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Processing extension info from the environment.</span>
 
-<span class="sd">    Uses the IMAGE_TAG (e.g. ``ghcr.io/org/repo:1.0.0``), COMMIT and IMAGE_REPO</span>
-<span class="sd">    (e.g. ``https://github.com/org/repo/tree/&lt;commit&gt;/``) environment variables</span>
-<span class="sd">    set in the processing image. Unset or empty variables are skipped.</span>
+<span class="sd">    Uses the IMAGE_TAG (e.g. ``ghcr.io/org/repo:1.0.0``), COMMIT, IMAGE_REPO</span>
+<span class="sd">    (e.g. ``https://github.com/org/repo/tree/&lt;commit&gt;/``), and</span>
+<span class="sd">    ARGO_WORKFLOW_NAME / PROCESSING_RUN_ID environment variables set in the</span>
+<span class="sd">    processing container. Unset or empty variables are skipped.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        - ``processing:software``: software name to version, e.g.</span>
@@ -148,11 +157,17 @@
 <span class="sd">          dep-tools version is always included.</span>
 <span class="sd">        - ``processing:version``: the image tag, if there is one.</span>
 <span class="sd">        - The URL of the source code at the commit (IMAGE_REPO), if set.</span>
+<span class="sd">        - ``dep:run_id``: the workflow/execution run ID, if set.</span>
 <span class="sd">    """</span>
     <span class="n">software</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">image</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"IMAGE_TAG"</span><span class="p">)</span>
     <span class="n">commit</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"COMMIT"</span><span class="p">)</span>
     <span class="n">code_url</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"IMAGE_REPO"</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">None</span>
+    <span class="n">run_id</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ARGO_WORKFLOW_NAME"</span><span class="p">)</span>
+        <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PROCESSING_RUN_ID"</span><span class="p">)</span>
+        <span class="ow">or</span> <span class="kc">None</span>
+    <span class="p">)</span>
 
     <span class="k">if</span> <span class="n">commit</span><span class="p">:</span>
         <span class="c1"># The repo, without any /tree/&lt;commit&gt; suffix, names the code</span>
@@ -172,7 +187,7 @@
     <span class="k">except</span> <span class="n">metadata</span><span class="o">.</span><span class="n">PackageNotFoundError</span><span class="p">:</span>
         <span class="k">pass</span>
 
-    <span class="k">return</span> <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span>
+    <span class="k">return</span> <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span><span class="p">,</span> <span class="n">run_id</span>
 
 
 <div class="viewcode-block" id="StacCreator">
@@ -238,6 +253,8 @@
     <span class="n">disable_derived_from</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">processing</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">source_items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">providers</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">parameters</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create a STAC Item.</span>
@@ -350,11 +367,19 @@
         <span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%SZ"</span>
     <span class="p">)</span>
     <span class="n">item</span><span class="o">.</span><span class="n">stac_extensions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">PROCESSING_SCHEMA</span><span class="p">)</span>
-    <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span> <span class="o">=</span> <span class="n">_processing_from_env</span><span class="p">()</span>
+    <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span><span class="p">,</span> <span class="n">run_id</span> <span class="o">=</span> <span class="n">_processing_from_env</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">software</span><span class="p">:</span>
         <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"processing:software"</span><span class="p">]</span> <span class="o">=</span> <span class="n">software</span>
     <span class="k">if</span> <span class="n">version</span><span class="p">:</span>
         <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"processing:version"</span><span class="p">]</span> <span class="o">=</span> <span class="n">version</span>
+    <span class="k">if</span> <span class="n">run_id</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"dep:run_id"</span><span class="p">]</span> <span class="o">=</span> <span class="n">run_id</span>
+    <span class="k">if</span> <span class="n">parameters</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"dep:parameters"</span><span class="p">]</span> <span class="o">=</span> <span class="n">parameters</span>
+    <span class="k">if</span> <span class="n">providers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"providers"</span><span class="p">,</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">DEFAULT_PROVIDERS</span><span class="p">])</span>
+    <span class="k">elif</span> <span class="n">providers</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"providers"</span><span class="p">]</span> <span class="o">=</span> <span class="n">providers</span>
     <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="n">processing</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="sa">f</span><span class="s2">"processing:</span><span class="si">{</span><span class="n">key</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s1">'processing:'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
     <span class="k">if</span> <span class="n">code_url</span><span class="p">:</span>
