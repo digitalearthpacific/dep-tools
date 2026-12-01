@@ -4,7 +4,14 @@ on:
   push:
     branches:
       - main
+    # Only run for changes that can affect the docs.
+    paths: &paths
+      - "docs/**"
+      - "dep_tools/**" # The API pages are generated from the docstrings.
+      - "pyproject.toml" # Docs dependencies, and the version shown.
+      - ".github/workflows/docs.yaml"
   pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:

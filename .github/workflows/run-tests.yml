@@ -2,10 +2,17 @@ name: Run tests
 
 on:
   pull_request:
+    # Only run for changes that can affect the package or its tests.
+    paths: &paths
+      - "dep_tools/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/run-tests.yml"
   push:
     branches:
       - main
       - develop
+    paths: *paths
   # Probably should add a release process to publish a package we install
   # one day...
   # release:
