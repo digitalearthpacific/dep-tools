@@ -1,0 +1,3 @@
+# moto[server] runs a local S3 server, because the in-process moto mock can't intercept obstore.
+moto[server]
+pytest

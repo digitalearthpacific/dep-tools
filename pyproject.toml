@@ -20,6 +20,9 @@ dependencies = { file = ["requirements.txt"] }
 [tool.setuptools.dynamic.optional-dependencies.docs]
 file = ["docs/requirements.txt"]
 
+[tool.setuptools.dynamic.optional-dependencies.test]
+file = ["tests/requirements.txt"]
+
 # The version comes from the git tag (e.g. v0.6.1 -> 0.6.1; untagged commits get
 # a .devN+g<sha> suffix). The fallback is only used without git metadata.
 [tool.setuptools_scm]
