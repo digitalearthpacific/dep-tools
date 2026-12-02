@@ -698,3 +698,65 @@ def test_file_info_extension_and_writer_hashing(tmp_itempath, dataset, monkeypat
         asset.extra_fields["file:checksum"] == writer.file_info["wofs"]["file:checksum"]
     )
     assert "raster:bands" in asset.extra_fields
+
+
+def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
+    import rasterio
+    from dep_tools.aws import write_to_s3
+    from dep_tools.stac_utils import StacCreator
+    from dep_tools.writers import DsCogWriter
+
+    # Two bands with different compressibility so one COG is strictly smaller
+    ds = dataset.assign(zeros=dataset["wofs"] * 0)
+
+    uploaded = {}
+
+    def fake_s3_dump(data, bucket, key, client, **kwargs):
+        uploaded[key] = data
+        return True
+
+    monkeypatch.setattr("dep_tools.aws.s3_dump", fake_s3_dump)
+    monkeypatch.setattr("dep_tools.aws.boto3.client", lambda *a, **k: object())
+
+    s3_itempath = S3ItemPath(
+        bucket="test-bucket",
+        sensor="spysat",
+        dataset_id="wofs",
+        version="1.0.0",
+        time="2021",
+        full_path_prefix="https://example.com/",
+    )
+    writer = DsCogWriter(
+        s3_itempath,
+        write_multithreaded=True,
+        write_function=write_to_s3,
+        bucket="test-bucket",
+    )
+    writer.write(ds, "12,34")
+
+    # Writer kept the smallest real COG bytes and precomputed raster:bands
+    assert set(writer.raster_info.keys()) == {"wofs", "zeros"}
+    smallest_len = min(len(b) for b in uploaded.values())
+    assert writer.sample_cog_bytes is not None
+    assert len(writer.sample_cog_bytes) == smallest_len
+
+    # Prove StacCreator makes ZERO external rasterio.open() calls
+    def fail_open(*args, **kwargs):
+        raise AssertionError(f"Unexpected rasterio.open call: {args}")
+
+    monkeypatch.setattr(rasterio, "open", fail_open)
+
+    item = StacCreator(s3_itempath, with_raster=True).process(
+        ds,
+        "12,34",
+        file_info=writer.file_info,
+        raster_info=writer.raster_info,
+        sample_cog_bytes=writer.sample_cog_bytes,
+    )
+    assert item.geometry is not None
+    assert item.bbox is not None
+    assert "proj:epsg" in item.properties or "proj:wkt2" in item.properties
+    for var in ("wofs", "zeros"):
+        assert "raster:bands" in item.assets[var].extra_fields
+        assert "file:checksum" in item.assets[var].extra_fields
+        assert "file:size" in item.assets[var].extra_fields

@@ -3,7 +3,7 @@
 cloud."""
 
 from abc import ABC, abstractmethod
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
 from typing import Callable, Hashable, List
 
@@ -57,6 +57,23 @@ class DsCogWriter(Writer):
         self._write_function = write_function
         self._kwargs = kwargs
         self.file_info: dict[Hashable, dict] = {}
+        self.raster_info: dict[Hashable, list[dict]] = {}
+        self.sample_cog_bytes: bytes | None = None
+
+    def _record_result(self, variable: Hashable, result: object) -> None:
+        if not isinstance(result, dict):
+            return
+        info = dict(result)
+        raw_bytes = info.pop("_bytes", None)
+        if raw_bytes is not None and (
+            self.sample_cog_bytes is None or len(raw_bytes) < len(self.sample_cog_bytes)
+        ):
+            self.sample_cog_bytes = raw_bytes
+        bands = info.pop("raster:bands", None)
+        if bands is not None:
+            self.raster_info[variable] = bands
+        if info:
+            self.file_info[variable] = info
 
     def write(self, xr: Dataset, item_id: str) -> str | List:
         """Write a :class:`xarray.Dataset`.
@@ -73,6 +90,8 @@ class DsCogWriter(Writer):
 
         paths = []
         self.file_info = {}
+        self.raster_info = {}
+        self.sample_cog_bytes = None
 
         def get_write_partial(variable: Hashable) -> Callable:
             output_da = xr[variable].squeeze()
@@ -88,19 +107,15 @@ class DsCogWriter(Writer):
 
         if self._write_multithreaded:
             with ThreadPoolExecutor() as executor:
-                futures = [
-                    (variable, executor.submit(get_write_partial(variable)))
+                future_to_var = {
+                    executor.submit(get_write_partial(variable)): variable
                     for variable in xr
-                ]
-                for variable, future in futures:
-                    result = future.result()
-                    if isinstance(result, dict):
-                        self.file_info[variable] = result
+                }
+                for future in as_completed(future_to_var):
+                    self._record_result(future_to_var[future], future.result())
         else:
             for variable in xr:
-                result = get_write_partial(variable)()
-                if isinstance(result, dict):
-                    self.file_info[variable] = result
+                self._record_result(variable, get_write_partial(variable)())
         return paths
 
 
