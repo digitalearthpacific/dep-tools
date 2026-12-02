@@ -570,3 +570,71 @@ def test_asset_overrides_extra_fields_and_eo_extension(itempath, dataset):
     assert "raster:bands" in asset.extra_fields
     # Does not mutate caller's overrides dict
     assert "extra_fields" in overrides["wofs"]
+
+
+def test_thumbnail_asset_local(tmp_itempath, dataset):
+    import numpy as np
+    from PIL import Image
+    import xarray as xr
+
+    ny, nx = dataset.sizes["y"], dataset.sizes["x"]
+    rgba = xr.DataArray(
+        np.full((ny, nx, 4), 128, dtype=np.uint8), dims=("y", "x", "rgba")
+    )
+    ds = dataset.assign(visual=rgba)
+    # Create dummy visual.tif so rio-stac can open it if needed
+    visual_tif = Path(tmp_itempath.path("12,34", asset_name="visual", absolute=True))
+    shutil.copy(
+        tmp_itempath.path("12,34", asset_name="wofs", absolute=True), visual_tif
+    )
+
+    item = get_stac_item(
+        tmp_itempath, "12,34", ds, thumbnail="visual", thumbnail_max_size=16
+    )
+    asset = item.assets["thumbnail"]
+    assert asset.media_type == "image/png"
+    assert asset.roles == ["thumbnail"]
+    assert asset.title == "Thumbnail"
+    assert asset.href.endswith("_thumbnail.png")
+
+    with Image.open(asset.href) as img:
+        assert img.format == "PNG"
+        assert img.mode == "RGBA"
+        assert img.size == (16, 16)
+
+    # Missing thumbnail variable is silently skipped
+    no_thumb = get_stac_item(tmp_itempath, "12,34", dataset, thumbnail="visual")
+    assert "thumbnail" not in no_thumb.assets
+
+
+def test_write_thumbnail_band_first_and_s3(monkeypatch):
+    import numpy as np
+    import xarray as xr
+    from dep_tools.stac_utils import write_thumbnail
+
+    uploaded = {}
+
+    def fake_s3_dump(data, bucket, key, client, **kwargs):
+        uploaded.update(data=data, bucket=bucket, key=key, kwargs=kwargs)
+        return True
+
+    monkeypatch.setattr("dep_tools.stac_utils.s3_dump", fake_s3_dump)
+    monkeypatch.setattr("dep_tools.stac_utils.boto3.client", lambda *a, **k: object())
+
+    rgb = xr.DataArray(np.zeros((3, 20, 40), dtype=np.uint8), dims=("band", "y", "x"))
+    itempath = S3ItemPath(
+        bucket="test-bucket",
+        sensor="s2",
+        dataset_id="geomad",
+        version="1.0.0",
+        time="2025",
+        full_path_prefix="https://example.com/",
+    )
+    asset = write_thumbnail(rgb, itempath, "66,20", max_size=10)
+    assert asset.media_type == "image/png"
+    assert asset.roles == ["thumbnail"]
+    assert asset.href.startswith("https://example.com/")
+    assert asset.href.endswith("_thumbnail.png")
+    assert uploaded["bucket"] == "test-bucket"
+    assert uploaded["kwargs"]["ContentType"] == "image/png"
+    assert uploaded["data"][:8] == b"\x89PNG\r\n\x1a\n"

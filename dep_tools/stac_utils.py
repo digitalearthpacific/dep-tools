@@ -1,6 +1,7 @@
 """This module contains classes and functions to aid in STAC Item creation."""
 
 from datetime import datetime, timezone
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -8,8 +9,10 @@ from importlib import metadata
 import warnings
 
 import antimeridian
+import boto3
 import numpy as np
 from pandas import DataFrame, Period
+from PIL import Image
 from pystac import Asset, Item, Link, MediaType, read_dict
 import pystac_client
 import rasterio
@@ -19,7 +22,7 @@ from xarray import DataArray, Dataset
 
 import rustac
 
-from .aws import get_s3_bucket_region, object_exists, s3_store
+from .aws import get_s3_bucket_region, object_exists, s3_dump, s3_store
 from .namers import GenericItemPath, S3ItemPath
 from .processors import Processor
 from .stac_geoparquet import PARQUET_MEDIA_TYPE
@@ -65,6 +68,56 @@ def write_source_items(
         media_type=PARQUET_MEDIA_TYPE,
         roles=["metadata"],
         title="Input STAC Items",
+    )
+
+
+def write_thumbnail(
+    data: DataArray,
+    itempath: GenericItemPath,
+    item_id: str,
+    max_size: int = 512,
+) -> Asset:
+    """Render an RGB or RGBA DataArray to a downsampled PNG thumbnail next to
+    the outputs and return the `thumbnail` asset for it.
+
+    Written straight to its final location: S3 if `itempath` is an
+    :class:`S3ItemPath`, otherwise the local path under `itempath.full_path_prefix`.
+    """
+    arr = np.asarray(data.squeeze().values)
+    if arr.ndim == 3 and arr.shape[0] in (3, 4) and arr.shape[-1] not in (3, 4):
+        arr = np.moveaxis(arr, 0, -1)
+    if arr.ndim != 3 or arr.shape[-1] not in (3, 4):
+        raise ValueError(
+            f"Thumbnail data must be 3D RGB or RGBA, got shape {arr.shape}"
+        )
+    if arr.dtype != np.uint8:
+        arr = np.clip(arr, 0, 255).astype(np.uint8)
+
+    img = Image.fromarray(arr)
+    img.thumbnail((max_size, max_size), Image.Resampling.BILINEAR)
+    buf = BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    png_bytes = buf.getvalue()
+
+    if isinstance(itempath, S3ItemPath):
+        key = itempath.path(item_id, "thumbnail", ext=".png").lstrip("/")
+        s3_dump(
+            png_bytes,
+            itempath.bucket,
+            key,
+            client=boto3.client("s3"),
+            ContentType=MediaType.PNG,
+        )
+    else:
+        local = Path(itempath.path(item_id, "thumbnail", ext=".png", absolute=True))
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_bytes(png_bytes)
+
+    return Asset(
+        href=itempath.path(item_id, "thumbnail", ext=".png", absolute=True),
+        media_type=MediaType.PNG,
+        roles=["thumbnail"],
+        title="Thumbnail",
     )
 
 
@@ -173,6 +226,8 @@ def get_stac_item(
     source_items: list[Item | dict] | None = None,
     providers: list[dict] | None = None,
     parameters: dict | None = None,
+    thumbnail: str | None = None,
+    thumbnail_max_size: int = 512,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -225,6 +280,10 @@ def get_stac_item(
         source_items: The input STAC Items `data` was made from, as dicts or
             :class:`pystac.Item`. Written as the `source-items` asset unless
             `disable_derived_from` is set.
+        thumbnail: Optional variable name in `data` (an RGB or RGBA uint8
+            DataArray, e.g. `"visual"`) to render as a downsampled PNG thumbnail
+            and attach as the `thumbnail` asset (`roles: ["thumbnail"]`).
+        thumbnail_max_size: Maximum width/height in pixels for the thumbnail PNG.
         **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
 
     Returns:
@@ -289,6 +348,19 @@ def get_stac_item(
         item.add_asset(
             "source-items", write_source_items(source_items, itempath, item_id)
         )
+    if thumbnail:
+        thumb_da = (
+            data[thumbnail]
+            if isinstance(data, Dataset) and thumbnail in data
+            else (data if isinstance(data, DataArray) else None)
+        )
+        if thumb_da is not None:
+            item.add_asset(
+                "thumbnail",
+                write_thumbnail(
+                    thumb_da, itempath, item_id, max_size=thumbnail_max_size
+                ),
+            )
 
     item.properties["processing:datetime"] = datetime.now(timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
