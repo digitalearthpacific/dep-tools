@@ -25,6 +25,7 @@ from .processors import Processor
 from .stac_geoparquet import PARQUET_MEDIA_TYPE
 
 PROCESSING_SCHEMA = "https://stac-extensions.github.io/processing/v1.3.0/schema.json"
+EO_SCHEMA = "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
 
 DEFAULT_PROVIDERS = [
     {
@@ -209,7 +210,10 @@ def get_stac_item(
             default asset fields, e.g.
             `{"visual": {"roles": ["visual"], "title": "True colour image"}}`.
             Keys can be any :class:`pystac.Asset` argument (such as `roles`, `title`,
-            and `media_type`), except `href` and `extra_fields`.
+            `media_type`, and `extra_fields`), except `href`. `extra_fields` is
+            merged with any generated fields (such as `raster:bands`); if any
+            asset includes `eo:bands`, the STAC EO extension is added to
+            `item.stac_extensions`.
         disable_derived_from: Set to True to not write the input Items or add
             the `source-items` asset. They are written by default.
         processing: Static processing extension fields describing the product,
@@ -237,6 +241,7 @@ def get_stac_item(
         )
 
     assets = {}
+    has_eo_bands = False
     for variable in data:
         raster_info = {}
         full_path = itempath.path(item_id, variable, absolute=True)
@@ -244,13 +249,18 @@ def get_stac_item(
             with rasterio.open(full_path) as src_dst:
                 raster_info = {"raster:bands": get_raster_info(src_dst, max_size=1024)}
 
+        override = dict((asset_overrides or {}).get(variable, {}))
+        override_extra = override.pop("extra_fields", {})
         asset_args = {
             "media_type": MediaType.COG,
             "roles": ["data"],
-            **(asset_overrides or {}).get(variable, {}),
+            **override,
         }
+        extra_fields = {**raster_info, **override_extra}
+        if "eo:bands" in extra_fields:
+            has_eo_bands = True
         assets[variable] = Asset(
-            href=full_path, extra_fields={**raster_info}, **asset_args
+            href=full_path, extra_fields=extra_fields, **asset_args
         )
     stac_id = itempath.basename(item_id)
     collection = itempath.item_prefix
@@ -284,6 +294,8 @@ def get_stac_item(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     item.stac_extensions.append(PROCESSING_SCHEMA)
+    if has_eo_bands and EO_SCHEMA not in item.stac_extensions:
+        item.stac_extensions.append(EO_SCHEMA)
     software, version, code_url, run_id = _processing_from_env()
     if software:
         item.properties["processing:software"] = software
