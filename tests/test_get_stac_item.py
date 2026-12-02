@@ -533,16 +533,39 @@ def test_structured_parameters(itempath, dataset):
     assert item.properties["dep:parameters"] == params
 
 
-def test_tile_id_property(itempath, dataset):
+def test_tile_id_property(itempath, dataset, tmp_path):
     assert (
-        get_stac_item(itempath, "12,34", dataset).properties["dep:tile_id"] == "12,34"
+        get_stac_item(itempath, "12,34", dataset).properties["dep:tile_id"] == "12_34"
     )
     assert (
-        get_stac_item(itempath, (12, 34), dataset).properties["dep:tile_id"] == "12,34"
+        get_stac_item(itempath, (12, 34), dataset).properties["dep:tile_id"] == "12_34"
     )
     assert (
         get_stac_item(itempath, ["12", "34"], dataset).properties["dep:tile_id"]
-        == "12,34"
+        == "12_34"
+    )
+
+    padded = GenericItemPath(
+        sensor="spysat",
+        dataset_id="wofs",
+        version="1.0.0",
+        time="2021-01-01",
+        zero_pad_numbers=True,
+        full_path_prefix=str(tmp_path),
+    )
+    tif = Path(padded.path("12,34", asset_name="wofs", absolute=True))
+    tif.parent.mkdir(parents=True)
+    shutil.copy(itempath.path("12,34", asset_name="wofs", absolute=True), tif)
+
+    assert (
+        get_stac_item(padded, "12,34", dataset).properties["dep:tile_id"] == "012_034"
+    )
+    assert (
+        get_stac_item(padded, (12, 34), dataset).properties["dep:tile_id"] == "012_034"
+    )
+    assert (
+        get_stac_item(padded, ["12", "34"], dataset).properties["dep:tile_id"]
+        == "012_034"
     )
 
 
