@@ -167,8 +167,9 @@ class StacTask(AreaTask):
         paths = self.writer.write(output_data, self.id)
 
         if self.stac_creator is not None and self.stac_writer is not None:
+            file_info = getattr(self.writer, "file_info", None) or None
             stac_item = self.stac_creator.process(
-                output_data, self.id, source_items=items
+                output_data, self.id, source_items=items, file_info=file_info
             )
             self.stac_writer.write(stac_item, self.id)
 

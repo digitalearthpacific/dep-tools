@@ -26,9 +26,11 @@ from .aws import get_s3_bucket_region, object_exists, s3_dump, s3_store
 from .namers import GenericItemPath, S3ItemPath
 from .processors import Processor
 from .stac_geoparquet import PARQUET_MEDIA_TYPE
+from .utils import file_info_for_bytes, file_info_for_path
 
 PROCESSING_SCHEMA = "https://stac-extensions.github.io/processing/v1.3.0/schema.json"
 EO_SCHEMA = "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
+FILE_SCHEMA = "https://stac-extensions.github.io/file/v2.1.0/schema.json"
 
 DEFAULT_PROVIDERS = [
     {
@@ -118,6 +120,7 @@ def write_thumbnail(
         media_type=MediaType.PNG,
         roles=["thumbnail"],
         title="Thumbnail",
+        extra_fields=file_info_for_bytes(png_bytes),
     )
 
 
@@ -195,6 +198,7 @@ class StacCreator(Processor):
         data: DataArray | Dataset,
         item_id: str,
         source_items: list[Item | dict] | None = None,
+        file_info: dict[str, dict] | None = None,
     ) -> Item | str:
         """Create the STAC Item for `data`.
 
@@ -203,12 +207,16 @@ class StacCreator(Processor):
             item_id: The identifier passed to the itempath.
             source_items: The input STAC Items `data` was made from, see
                 :func:`get_stac_item`.
+            file_info: Optional per-asset STAC File Info fields (e.g.
+                `{"red": {"file:size": ..., "file:checksum": ...}}`), typically
+                recorded by :class:`DsCogWriter`.
         """
         return get_stac_item(
             itempath=self._itempath,
             item_id=item_id,
             data=data,
             source_items=source_items,
+            file_info=file_info,
             collection_url_root=self._collection_url_root,
             **self._kwargs,
         )
@@ -228,6 +236,7 @@ def get_stac_item(
     parameters: dict | None = None,
     thumbnail: str | None = None,
     thumbnail_max_size: int = 512,
+    file_info: dict[str, dict] | None = None,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -310,12 +319,13 @@ def get_stac_item(
 
         override = dict((asset_overrides or {}).get(variable, {}))
         override_extra = override.pop("extra_fields", {})
+        asset_file_info = (file_info or {}).get(variable, {})
         asset_args = {
             "media_type": MediaType.COG,
             "roles": ["data"],
             **override,
         }
-        extra_fields = {**raster_info, **override_extra}
+        extra_fields = {**raster_info, **asset_file_info, **override_extra}
         if "eo:bands" in extra_fields:
             has_eo_bands = True
         assets[variable] = Asset(
@@ -368,6 +378,14 @@ def get_stac_item(
     item.stac_extensions.append(PROCESSING_SCHEMA)
     if has_eo_bands and EO_SCHEMA not in item.stac_extensions:
         item.stac_extensions.append(EO_SCHEMA)
+    if (
+        any(
+            "file:checksum" in a.extra_fields or "file:size" in a.extra_fields
+            for a in item.assets.values()
+        )
+        and FILE_SCHEMA not in item.stac_extensions
+    ):
+        item.stac_extensions.append(FILE_SCHEMA)
     software, version, code_url, run_id = _processing_from_env()
     if software:
         item.properties["processing:software"] = software

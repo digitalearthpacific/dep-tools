@@ -15,6 +15,8 @@ from odc.geo.xr import to_cog
 from pystac import Item
 from xarray import DataArray, Dataset
 
+from .utils import file_info_for_bytes
+
 
 def object_exists(bucket: str, key: str, client: BaseClient | None = None) -> bool:
     """Check if a given object exists in a bucket.
@@ -118,19 +120,21 @@ def write_to_s3(
                 ContentType="image/tiff",
                 **s3_dump_kwargs,
             )
+            return file_info_for_bytes(binary_data)
 
         else:
             with BytesIO() as binary_data:
                 d.rio.to_raster(binary_data, driver="COG", **kwargs)
-                binary_data.seek(0)
+                raw = binary_data.getvalue()
                 s3_dump(
-                    binary_data,
+                    raw,
                     bucket,
                     key,
                     client,
                     ContentType="image/tiff",
                     **s3_dump_kwargs,
                 )
+                return file_info_for_bytes(raw)
 
     elif isinstance(d, GeoDataFrame):
         with MemoryFile() as buffer:

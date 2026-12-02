@@ -1,5 +1,6 @@
 """This module contains utility functions which don't belong elsewhere."""
 
+import hashlib
 import json
 from logging import INFO, Formatter, Logger, StreamHandler, getLogger
 from pathlib import Path
@@ -319,6 +320,27 @@ def scale_and_offset(
     return output
 
 
+def file_info_for_bytes(data: bytes) -> dict[str, int | str]:
+    """Return STAC File Info Extension fields (`file:size`, `file:checksum`)
+    using SHA-256 multihash (`1220` + 64-char hex digest)."""
+    return {
+        "file:size": len(data),
+        "file:checksum": "1220" + hashlib.sha256(data).hexdigest(),
+    }
+
+
+def file_info_for_path(path: Union[str, Path]) -> dict[str, int | str]:
+    """Compute STAC File Info Extension fields (`file:size`, `file:checksum`)
+    for a local file."""
+    h = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+            size += len(chunk)
+    return {"file:size": size, "file:checksum": "1220" + h.hexdigest()}
+
+
 def write_to_local_storage(
     d: Union[DataArray, Dataset, GeoDataFrame, Item, str],
     path: Union[str, Path],
@@ -326,7 +348,7 @@ def write_to_local_storage(
     overwrite: bool = True,
     use_odc_writer: bool = False,
     **kwargs,  # for compatibiilty only
-) -> None:
+) -> dict[str, int | str] | None:
     """Write something to local storage.
 
     Args:
@@ -353,6 +375,7 @@ def write_to_local_storage(
             write_cog(d, path, overwrite=overwrite, **write_args)
         else:
             d.rio.to_raster(path, overwrite=overwrite, **write_args)
+        return file_info_for_path(path)
     elif isinstance(d, GeoDataFrame):
         d.to_file(path, overwrite=overwrite, **write_args)
     elif isinstance(d, Item):
