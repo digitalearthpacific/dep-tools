@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev12+g35f59d365 documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev13+gca4b36711 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=27297f80"></script>
+      <script src="../../_static/documentation_options.js?v=f3044124"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -97,6 +97,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.stac_geoparquet</span><span class="w"> </span><span class="kn">import</span> <span class="n">PARQUET_MEDIA_TYPE</span>
 
 <span class="n">PROCESSING_SCHEMA</span> <span class="o">=</span> <span class="s2">"https://stac-extensions.github.io/processing/v1.3.0/schema.json"</span>
+<span class="n">EO_SCHEMA</span> <span class="o">=</span> <span class="s2">"https://stac-extensions.github.io/eo/v1.1.0/schema.json"</span>
 
 <span class="n">DEFAULT_PROVIDERS</span> <span class="o">=</span> <span class="p">[</span>
     <span class="p">{</span>
@@ -292,7 +293,10 @@
 <span class="sd">            default asset fields, e.g.</span>
 <span class="sd">            `{"visual": {"roles": ["visual"], "title": "True colour image"}}`.</span>
 <span class="sd">            Keys can be any :class:`pystac.Asset` argument (such as `roles`, `title`,</span>
-<span class="sd">            and `media_type`), except `href` and `extra_fields`.</span>
+<span class="sd">            `media_type`, and `extra_fields`), except `href`. `extra_fields` is</span>
+<span class="sd">            merged with any generated fields (such as `raster:bands`); if any</span>
+<span class="sd">            asset includes `eo:bands`, the STAC EO extension is added to</span>
+<span class="sd">            `item.stac_extensions`.</span>
 <span class="sd">        disable_derived_from: Set to True to not write the input Items or add</span>
 <span class="sd">            the `source-items` asset. They are written by default.</span>
 <span class="sd">        processing: Static processing extension fields describing the product,</span>
@@ -320,6 +324,7 @@
         <span class="p">)</span>
 
     <span class="n">assets</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">has_eo_bands</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">for</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
         <span class="n">raster_info</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="n">full_path</span> <span class="o">=</span> <span class="n">itempath</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="n">variable</span><span class="p">,</span> <span class="n">absolute</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -327,13 +332,18 @@
             <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">full_path</span><span class="p">)</span> <span class="k">as</span> <span class="n">src_dst</span><span class="p">:</span>
                 <span class="n">raster_info</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"raster:bands"</span><span class="p">:</span> <span class="n">get_raster_info</span><span class="p">(</span><span class="n">src_dst</span><span class="p">,</span> <span class="n">max_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">)}</span>
 
+        <span class="n">override</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">((</span><span class="n">asset_overrides</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable</span><span class="p">,</span> <span class="p">{}))</span>
+        <span class="n">override_extra</span> <span class="o">=</span> <span class="n">override</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"extra_fields"</span><span class="p">,</span> <span class="p">{})</span>
         <span class="n">asset_args</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"media_type"</span><span class="p">:</span> <span class="n">MediaType</span><span class="o">.</span><span class="n">COG</span><span class="p">,</span>
             <span class="s2">"roles"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"data"</span><span class="p">],</span>
-            <span class="o">**</span><span class="p">(</span><span class="n">asset_overrides</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable</span><span class="p">,</span> <span class="p">{}),</span>
+            <span class="o">**</span><span class="n">override</span><span class="p">,</span>
         <span class="p">}</span>
+        <span class="n">extra_fields</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">raster_info</span><span class="p">,</span> <span class="o">**</span><span class="n">override_extra</span><span class="p">}</span>
+        <span class="k">if</span> <span class="s2">"eo:bands"</span> <span class="ow">in</span> <span class="n">extra_fields</span><span class="p">:</span>
+            <span class="n">has_eo_bands</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="n">assets</span><span class="p">[</span><span class="n">variable</span><span class="p">]</span> <span class="o">=</span> <span class="n">Asset</span><span class="p">(</span>
-            <span class="n">href</span><span class="o">=</span><span class="n">full_path</span><span class="p">,</span> <span class="n">extra_fields</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">raster_info</span><span class="p">},</span> <span class="o">**</span><span class="n">asset_args</span>
+            <span class="n">href</span><span class="o">=</span><span class="n">full_path</span><span class="p">,</span> <span class="n">extra_fields</span><span class="o">=</span><span class="n">extra_fields</span><span class="p">,</span> <span class="o">**</span><span class="n">asset_args</span>
         <span class="p">)</span>
     <span class="n">stac_id</span> <span class="o">=</span> <span class="n">itempath</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">item_id</span><span class="p">)</span>
     <span class="n">collection</span> <span class="o">=</span> <span class="n">itempath</span><span class="o">.</span><span class="n">item_prefix</span>
@@ -367,6 +377,8 @@
         <span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%SZ"</span>
     <span class="p">)</span>
     <span class="n">item</span><span class="o">.</span><span class="n">stac_extensions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">PROCESSING_SCHEMA</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">has_eo_bands</span> <span class="ow">and</span> <span class="n">EO_SCHEMA</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">item</span><span class="o">.</span><span class="n">stac_extensions</span><span class="p">:</span>
+        <span class="n">item</span><span class="o">.</span><span class="n">stac_extensions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">EO_SCHEMA</span><span class="p">)</span>
     <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span><span class="p">,</span> <span class="n">run_id</span> <span class="o">=</span> <span class="n">_processing_from_env</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">software</span><span class="p">:</span>
         <span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"processing:software"</span><span class="p">]</span> <span class="o">=</span> <span class="n">software</span>

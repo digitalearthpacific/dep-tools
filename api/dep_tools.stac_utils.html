@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils module &mdash; dep-tools 0.6.2.dev12+g35f59d365 documentation</title>
+  <title>dep_tools.stac_utils module &mdash; dep-tools 0.6.2.dev13+gca4b36711 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=27297f80"></script>
+      <script src="../_static/documentation_options.js?v=f3044124"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -190,7 +190,10 @@ a warning is emitted and nothing is set.</p></li>
 default asset fields, e.g.
 <cite>{“visual”: {“roles”: [“visual”], “title”: “True colour image”}}</cite>.
 Keys can be any <code class="xref py py-class docutils literal notranslate"><span class="pre">pystac.Asset</span></code> argument (such as <cite>roles</cite>, <cite>title</cite>,
-and <cite>media_type</cite>), except <cite>href</cite> and <cite>extra_fields</cite>.</p></li>
+<cite>media_type</cite>, and <cite>extra_fields</cite>), except <cite>href</cite>. <cite>extra_fields</cite> is
+merged with any generated fields (such as <cite>raster:bands</cite>); if any
+asset includes <cite>eo:bands</cite>, the STAC EO extension is added to
+<cite>item.stac_extensions</cite>.</p></li>
 <li><p><strong>disable_derived_from</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></span>) – Set to True to not write the input Items or add
 the <cite>source-items</cite> asset. They are written by default.</p></li>
 <li><p><strong>processing</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code>[<code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code>] | <span class="highlight sphinx_autodoc_typehints-value"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></span></span>) – Static processing extension fields describing the product,
