@@ -293,6 +293,12 @@ def get_stac_item(
         item.properties["dep:run_id"] = run_id
     if parameters:
         item.properties["dep:parameters"] = parameters
+    tile_id = (
+        ",".join(str(i) for i in item_id)
+        if isinstance(item_id, (list, tuple))
+        else str(item_id)
+    )
+    item.properties.setdefault("dep:tile_id", tile_id)
     if providers is None:
         item.properties.setdefault("providers", [dict(p) for p in DEFAULT_PROVIDERS])
     elif providers:

@@ -527,3 +527,16 @@ def test_structured_parameters(itempath, dataset):
     params = {"collection": "sentinel-2-l2a", "include_s2_jp2": True, "scale": 0.0001}
     item = StacCreator(itempath, parameters=params).process(dataset, "12,34")
     assert item.properties["dep:parameters"] == params
+
+
+def test_tile_id_property(itempath, dataset):
+    assert (
+        get_stac_item(itempath, "12,34", dataset).properties["dep:tile_id"] == "12,34"
+    )
+    assert (
+        get_stac_item(itempath, (12, 34), dataset).properties["dep:tile_id"] == "12,34"
+    )
+    assert (
+        get_stac_item(itempath, ["12", "34"], dataset).properties["dep:tile_id"]
+        == "12,34"
+    )
