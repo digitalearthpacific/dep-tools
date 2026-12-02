@@ -638,3 +638,63 @@ def test_write_thumbnail_band_first_and_s3(monkeypatch):
     assert uploaded["bucket"] == "test-bucket"
     assert uploaded["kwargs"]["ContentType"] == "image/png"
     assert uploaded["data"][:8] == b"\x89PNG\r\n\x1a\n"
+    assert asset.extra_fields["file:size"] == len(uploaded["data"])
+    assert asset.extra_fields["file:checksum"].startswith("1220")
+    assert len(asset.extra_fields["file:checksum"]) == 68
+
+
+def test_file_info_extension_and_writer_hashing(tmp_itempath, dataset, monkeypatch):
+    import hashlib
+    from dep_tools.aws import write_to_s3
+    from dep_tools.stac_utils import FILE_SCHEMA, StacCreator
+    from dep_tools.utils import file_info_for_bytes, file_info_for_path
+    from dep_tools.writers import DsCogWriter
+
+    # Without file_info (and no thumbnail), FILE_SCHEMA is not added
+    plain = get_stac_item(tmp_itempath, "12,34", dataset)
+    assert FILE_SCHEMA not in plain.stac_extensions
+
+    # Local helper matches bytes helper
+    payload = b"hello geomad"
+    expected_hash = "1220" + hashlib.sha256(payload).hexdigest()
+    assert file_info_for_bytes(payload) == {
+        "file:size": len(payload),
+        "file:checksum": expected_hash,
+    }
+    tif_path = Path(tmp_itempath.path("12,34", asset_name="wofs", absolute=True))
+    expected_tif_info = file_info_for_path(tif_path)
+    assert expected_tif_info["file:size"] == tif_path.stat().st_size
+    assert expected_tif_info["file:checksum"].startswith("1220")
+
+    # write_to_s3 returns file_info and DsCogWriter records it per variable
+    uploaded = {}
+
+    def fake_s3_dump(data, bucket, key, client, **kwargs):
+        uploaded[key] = data
+        return True
+
+    monkeypatch.setattr("dep_tools.aws.s3_dump", fake_s3_dump)
+    monkeypatch.setattr("dep_tools.aws.boto3.client", lambda *a, **k: object())
+
+    writer = DsCogWriter(
+        tmp_itempath,
+        write_multithreaded=True,
+        write_function=write_to_s3,
+        bucket="test-bucket",
+    )
+    writer.write(dataset, "12,34")
+    assert "wofs" in writer.file_info
+    s3_key = tmp_itempath.path("12,34", "wofs").lstrip("/")
+    assert writer.file_info["wofs"] == file_info_for_bytes(uploaded[s3_key])
+
+    # StacCreator attaches file:size / file:checksum and FILE_SCHEMA
+    item = StacCreator(tmp_itempath, with_raster=True).process(
+        dataset, "12,34", file_info=writer.file_info
+    )
+    assert FILE_SCHEMA in item.stac_extensions
+    asset = item.assets["wofs"]
+    assert asset.extra_fields["file:size"] == writer.file_info["wofs"]["file:size"]
+    assert (
+        asset.extra_fields["file:checksum"] == writer.file_info["wofs"]["file:checksum"]
+    )
+    assert "raster:bands" in asset.extra_fields

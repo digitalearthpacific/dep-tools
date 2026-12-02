@@ -56,6 +56,7 @@ class DsCogWriter(Writer):
         self._load_before_write = load_before_write
         self._write_function = write_function
         self._kwargs = kwargs
+        self.file_info: dict[Hashable, dict] = {}
 
     def write(self, xr: Dataset, item_id: str) -> str | List:
         """Write a :class:`xarray.Dataset`.
@@ -71,6 +72,7 @@ class DsCogWriter(Writer):
             xr.load()
 
         paths = []
+        self.file_info = {}
 
         def get_write_partial(variable: Hashable) -> Callable:
             output_da = xr[variable].squeeze()
@@ -87,13 +89,18 @@ class DsCogWriter(Writer):
         if self._write_multithreaded:
             with ThreadPoolExecutor() as executor:
                 futures = [
-                    executor.submit(get_write_partial(variable)) for variable in xr
+                    (variable, executor.submit(get_write_partial(variable)))
+                    for variable in xr
                 ]
-                for future in futures:
-                    future.result()
+                for variable, future in futures:
+                    result = future.result()
+                    if isinstance(result, dict):
+                        self.file_info[variable] = result
         else:
             for variable in xr:
-                get_write_partial(variable)()
+                result = get_write_partial(variable)()
+                if isinstance(result, dict):
+                    self.file_info[variable] = result
         return paths
 
 
