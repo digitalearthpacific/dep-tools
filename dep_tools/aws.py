@@ -14,17 +14,18 @@ from obstore.store import S3Store
 from odc.geo.xr import to_cog
 from pystac import Item
 from rasterio.io import MemoryFile as RasterioMemoryFile
-from rio_stac.stac import get_raster_info
+from rio_stac.stac import get_asset_band_fields
 from xarray import DataArray, Dataset
 
 from .utils import file_info_for_bytes
 
 
+# TODO: computes band fields including statistics for every COG even if with_raster is False, to then be just thrown away. Fix this.
 def _cog_write_metadata(binary_data: bytes) -> dict:
-    """Compute file info and rio-stac raster:bands from in-memory COG bytes."""
+    """Compute file info and rio-stac band fields from in-memory COG bytes."""
     meta: dict = file_info_for_bytes(binary_data)
     with RasterioMemoryFile(binary_data) as mem, mem.open() as src:
-        meta["raster:bands"] = get_raster_info(src, max_size=1024)
+        meta["_band_fields"] = get_asset_band_fields(src, with_raster=True)
     meta["_bytes"] = binary_data
     return meta
 

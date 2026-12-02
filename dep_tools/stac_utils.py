@@ -16,7 +16,7 @@ from PIL import Image
 from pystac import Asset, Item, Link, MediaType, read_dict
 import pystac_client
 import rasterio
-from rio_stac.stac import create_stac_item, get_raster_info
+from rio_stac.stac import create_stac_item, get_asset_band_fields
 from xarray import DataArray, Dataset
 
 
@@ -29,7 +29,6 @@ from .stac_geoparquet import PARQUET_MEDIA_TYPE
 from .utils import file_info_for_bytes, file_info_for_path
 
 PROCESSING_SCHEMA = "https://stac-extensions.github.io/processing/v1.3.0/schema.json"
-EO_SCHEMA = "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
 FILE_SCHEMA = "https://stac-extensions.github.io/file/v2.1.0/schema.json"
 
 DEFAULT_PROVIDERS = [
@@ -199,7 +198,7 @@ class StacCreator(Processor):
         item_id: str,
         source_items: list[Item | dict] | None = None,
         file_info: dict[str, dict] | None = None,
-        raster_info: dict[str, list[dict]] | None = None,
+        band_fields: dict[str, dict] | None = None,
         sample_cog_bytes: bytes | None = None,
     ) -> Item | str:
         """Create the STAC Item for `data`.
@@ -212,7 +211,8 @@ class StacCreator(Processor):
             file_info: Optional per-asset STAC File Info fields (e.g.
                 `{"red": {"file:size": ..., "file:checksum": ...}}`), typically
                 recorded by :class:`DsCogWriter`.
-            raster_info: Optional precomputed `raster:bands` per variable,
+            band_fields: Optional precomputed band fields (see
+                :func:`rio_stac.stac.get_asset_band_fields`) per variable,
                 avoiding re-reading written COGs from storage.
             sample_cog_bytes: Optional bytes of one written COG to pass to
                 `rio_stac.create_stac_item` in memory instead of re-reading it
@@ -224,7 +224,7 @@ class StacCreator(Processor):
             data=data,
             source_items=source_items,
             file_info=file_info,
-            raster_info=raster_info,
+            band_fields=band_fields,
             sample_cog_bytes=sample_cog_bytes,
             collection_url_root=self._collection_url_root,
             **self._kwargs,
@@ -246,7 +246,7 @@ def get_stac_item(
     thumbnail: str | None = None,
     thumbnail_max_size: int = 512,
     file_info: dict[str, dict] | None = None,
-    raster_info: dict[str, list[dict]] | None = None,
+    band_fields: dict[str, dict] | None = None,
     sample_cog_bytes: bytes | None = None,
     **kwargs,
 ) -> Item:
@@ -286,9 +286,10 @@ def get_stac_item(
             `{"visual": {"roles": ["visual"], "title": "True colour image"}}`.
             Keys can be any :class:`pystac.Asset` argument (such as `roles`, `title`,
             `media_type`, and `extra_fields`), except `href`. `extra_fields` is
-            merged with any generated fields (such as `raster:bands`); if any
-            asset includes `eo:bands`, the STAC EO extension is added to
-            `item.stac_extensions`.
+            merged with the generated band fields; a `bands` list is merged
+            band by band, e.g. `{"bands": [{"eo:common_name": "red"}, ...]}`.
+            The projection, raster and eo extensions are added to
+            `item.stac_extensions` by rio-stac when their fields are present.
         disable_derived_from: Set to True to not write the input Items or add
             the `source-items` asset. They are written by default.
         processing: Static processing extension fields describing the product,
@@ -319,19 +320,22 @@ def get_stac_item(
             else data_properties
         )
 
+    if not kwargs.get("with_raster"):
+        warnings.warn(
+            "with_raster is not set, so the assets will have no STAC 1.1 band "
+            "fields (data_type, nodata, statistics). Pass with_raster=True to add them."
+        )
+
     assets = {}
-    has_eo_bands = False
     for variable in data:
-        asset_raster_info = {}
+        asset_band_fields = {}
         full_path = itempath.path(item_id, variable, absolute=True)
         if kwargs.get("with_raster"):
-            if raster_info and variable in raster_info:
-                asset_raster_info = {"raster:bands": raster_info[variable]}
+            if band_fields and variable in band_fields:
+                asset_band_fields = band_fields[variable]
             else:
                 with rasterio.open(full_path) as src_dst:
-                    asset_raster_info = {
-                        "raster:bands": get_raster_info(src_dst, max_size=1024)
-                    }
+                    asset_band_fields = get_asset_band_fields(src_dst, with_raster=True)
 
         override = dict((asset_overrides or {}).get(variable, {}))
         override_extra = override.pop("extra_fields", {})
@@ -341,9 +345,14 @@ def get_stac_item(
             "roles": ["data"],
             **override,
         }
-        extra_fields = {**asset_raster_info, **asset_file_info, **override_extra}
-        if "eo:bands" in extra_fields:
-            has_eo_bands = True
+        extra_fields = {**asset_band_fields, **asset_file_info, **override_extra}
+        if "bands" in asset_band_fields and "bands" in override_extra:
+            extra_fields["bands"] = [
+                {**generated, **override_band}
+                for generated, override_band in zip(
+                    asset_band_fields["bands"], override_extra["bands"], strict=True
+                )
+            ]
         assets[variable] = Asset(
             href=full_path, extra_fields=extra_fields, **asset_args
         )
@@ -396,8 +405,6 @@ def get_stac_item(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     item.stac_extensions.append(PROCESSING_SCHEMA)
-    if has_eo_bands and EO_SCHEMA not in item.stac_extensions:
-        item.stac_extensions.append(EO_SCHEMA)
     if (
         any(
             "file:checksum" in a.extra_fields or "file:size" in a.extra_fields
@@ -612,6 +619,9 @@ def set_stac_properties(
     return output_xr
 
 
+# TODO: Drop the input item's proj:* properties. The output projection comes from
+# its own COG (with_proj=True), and stale proj:epsg / proj:wkt2 make it invalid
+# against projection v2.
 def copy_stac_properties(item: Item, ds: Dataset) -> Dataset:
     """Copy properties from an :class:`pystac.Item` to the attrs of an :class:`xarray.Dataset`.
 

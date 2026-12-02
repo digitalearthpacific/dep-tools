@@ -57,7 +57,7 @@ class DsCogWriter(Writer):
         self._write_function = write_function
         self._kwargs = kwargs
         self.file_info: dict[Hashable, dict] = {}
-        self.raster_info: dict[Hashable, list[dict]] = {}
+        self.band_fields: dict[Hashable, dict] = {}
         self.sample_cog_bytes: bytes | None = None
 
     def _record_result(self, variable: Hashable, result: object) -> None:
@@ -69,9 +69,9 @@ class DsCogWriter(Writer):
             self.sample_cog_bytes is None or len(raw_bytes) < len(self.sample_cog_bytes)
         ):
             self.sample_cog_bytes = raw_bytes
-        bands = info.pop("raster:bands", None)
+        bands = info.pop("_band_fields", None)
         if bands is not None:
-            self.raster_info[variable] = bands
+            self.band_fields[variable] = bands
         if info:
             self.file_info[variable] = info
 
@@ -90,7 +90,7 @@ class DsCogWriter(Writer):
 
         paths = []
         self.file_info = {}
-        self.raster_info = {}
+        self.band_fields = {}
         self.sample_cog_bytes = None
 
         def get_write_partial(variable: Hashable) -> Callable:

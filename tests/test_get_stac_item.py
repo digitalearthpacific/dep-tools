@@ -3,6 +3,7 @@ import shutil
 from importlib import metadata
 from pathlib import Path
 from pystac import Item
+import numpy as np
 import pytest
 import rioxarray
 import boto3
@@ -47,18 +48,17 @@ def stac_item(itempath: GenericItemPath, dataset: Dataset) -> Item:
 
 def test_dont_set_geometry_from_input(stac_item):
     # ensure the geometry is set from the data by default
-    assert stac_item.geometry == {
-        "type": "Polygon",
-        "coordinates": [
-            [
-                (178.419653974838, -18.27433771663508),
-                (178.73756194627958, -18.27433771663508),
-                (178.73756194627958, -17.97026123112962),
-                (178.419653974838, -17.97026123112962),
-                (178.419653974838, -18.27433771663508),
-            ]
+    assert stac_item.geometry["type"] == "Polygon"
+    np.testing.assert_allclose(
+        stac_item.geometry["coordinates"][0],
+        [
+            (178.419653974838, -18.27433771663508),
+            (178.73756194627958, -18.27433771663508),
+            (178.73756194627958, -17.97026123112962),
+            (178.419653974838, -17.97026123112962),
+            (178.419653974838, -18.27433771663508),
         ],
-    }
+    )
 
 
 def test_set_geometry_from_input(itempath, dataset):
@@ -97,6 +97,12 @@ def test_get_stac_item_properties(stac_item):
             1.0,
         ]
     )
+
+
+def test_warns_without_band_fields(itempath, dataset):
+    with pytest.warns(UserWarning, match="with_raster"):
+        item = get_stac_item(itempath, "12,34", dataset)
+    assert "data_type" not in item.assets["wofs"].extra_fields
 
 
 def test_get_stac_item_collection_id(stac_item):
@@ -558,27 +564,28 @@ def test_tile_id_property(itempath, dataset):
 
 
 def test_asset_overrides_extra_fields_and_eo_extension(itempath, dataset):
-    from dep_tools.stac_utils import EO_SCHEMA
+    eo_schema = "https://stac-extensions.github.io/eo/v2.0.0/schema.json"
 
     base_item = get_stac_item(itempath, "12,34", dataset, with_raster=True)
-    assert EO_SCHEMA not in base_item.stac_extensions
+    assert eo_schema not in base_item.stac_extensions
 
-    eo_bands = [{"name": "B04", "common_name": "red", "center_wavelength": 0.665}]
+    # A single band is written directly on the asset (STAC 1.1 best practice)
+    eo_fields = {"eo:common_name": "red", "eo:center_wavelength": 0.665}
     overrides = {
         "wofs": {
             "title": "Water observations",
-            "extra_fields": {"eo:bands": eo_bands},
+            "extra_fields": eo_fields,
         }
     }
     item = get_stac_item(
         itempath, "12,34", dataset, with_raster=True, asset_overrides=overrides
     )
-    assert EO_SCHEMA in item.stac_extensions
+    assert eo_schema in item.stac_extensions
     asset = item.assets["wofs"]
     assert asset.title == "Water observations"
-    assert asset.extra_fields["eo:bands"] == eo_bands
-    # Preserves generated raster:bands alongside custom extra_fields
-    assert "raster:bands" in asset.extra_fields
+    assert asset.extra_fields.items() >= eo_fields.items()
+    # Preserves generated band fields alongside custom extra_fields
+    assert "statistics" in asset.extra_fields
     # Does not mutate caller's overrides dict
     assert "extra_fields" in overrides["wofs"]
 
@@ -708,7 +715,7 @@ def test_file_info_extension_and_writer_hashing(tmp_itempath, dataset, monkeypat
     assert (
         asset.extra_fields["file:checksum"] == writer.file_info["wofs"]["file:checksum"]
     )
-    assert "raster:bands" in asset.extra_fields
+    assert "statistics" in asset.extra_fields
 
 
 def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
@@ -745,8 +752,8 @@ def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
     )
     writer.write(ds, "12,34")
 
-    # Writer kept the smallest real COG bytes and precomputed raster:bands
-    assert set(writer.raster_info.keys()) == {"wofs", "zeros"}
+    # Writer kept the smallest real COG bytes and precomputed band fields
+    assert set(writer.band_fields.keys()) == {"wofs", "zeros"}
     smallest_len = min(len(b) for b in uploaded.values())
     assert writer.sample_cog_bytes is not None
     assert len(writer.sample_cog_bytes) == smallest_len
@@ -761,13 +768,13 @@ def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
         ds,
         "12,34",
         file_info=writer.file_info,
-        raster_info=writer.raster_info,
+        band_fields=writer.band_fields,
         sample_cog_bytes=writer.sample_cog_bytes,
     )
     assert item.geometry is not None
     assert item.bbox is not None
     assert item.properties["proj:code"] == "EPSG:3832"
     for var in ("wofs", "zeros"):
-        assert "raster:bands" in item.assets[var].extra_fields
+        assert "statistics" in item.assets[var].extra_fields
         assert "file:checksum" in item.assets[var].extra_fields
         assert "file:size" in item.assets[var].extra_fields
