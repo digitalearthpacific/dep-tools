@@ -78,14 +78,25 @@ def test_set_geometry_from_input(itempath, dataset):
 
 def test_get_stac_item_properties(stac_item):
     properties = stac_item.properties
-    keys = [
-        "proj:epsg",
-        "proj:geometry",
-        "proj:bbox",
-        "proj:shape",
-        "proj:transform",
-    ]
-    assert all([key in properties.keys() for key in keys])
+    assert "proj:geometry" in properties
+    assert properties["proj:code"] == "EPSG:3832"
+    assert properties["proj:bbox"] == pytest.approx(
+        [3163661.409, -2056292.8907, 3199050.7625, -2020891.9408]
+    )
+    assert properties["proj:shape"] == [118, 118]
+    assert properties["proj:transform"] == pytest.approx(
+        [
+            299.90977542373,
+            0.0,
+            3163661.409,
+            0.0,
+            -300.00805,
+            -2020891.9408,
+            0.0,
+            0.0,
+            1.0,
+        ]
+    )
 
 
 def test_get_stac_item_collection_id(stac_item):
@@ -755,7 +766,7 @@ def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
     )
     assert item.geometry is not None
     assert item.bbox is not None
-    assert "proj:epsg" in item.properties or "proj:wkt2" in item.properties
+    assert item.properties["proj:code"] == "EPSG:3832"
     for var in ("wofs", "zeros"):
         assert "raster:bands" in item.assets[var].extra_fields
         assert "file:checksum" in item.assets[var].extra_fields
