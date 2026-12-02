@@ -64,6 +64,9 @@ packages = ["dep_tools"]
 [tool.setuptools_scm]
 fallback_version = "0.0.0"
 
+[tool.uv.sources]
+rio-stac = { git = "https://github.com/willjnz/rio-stac", rev = "688e525cdda465670097a3a4d50712e1d21e0584" }
+
 # Include the file dep_tools/pathrows.txt in the package
 [tool.setuptools.package-data]
 dep_tools = ["pathrows.txt"]
