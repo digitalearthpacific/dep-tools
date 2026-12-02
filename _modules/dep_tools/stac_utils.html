@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev15+g332e72b9a documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.2.dev16+g21f8e64b8 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=72124c71"></script>
+      <script src="../../_static/documentation_options.js?v=20888637"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -281,6 +281,8 @@
         <span class="n">item_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">source_items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">file_info</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">raster_info</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">sample_cog_bytes</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span> <span class="o">|</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Create the STAC Item for `data`.</span>
 
@@ -292,6 +294,11 @@
 <span class="sd">            file_info: Optional per-asset STAC File Info fields (e.g.</span>
 <span class="sd">                `{"red": {"file:size": ..., "file:checksum": ...}}`), typically</span>
 <span class="sd">                recorded by :class:`DsCogWriter`.</span>
+<span class="sd">            raster_info: Optional precomputed `raster:bands` per variable,</span>
+<span class="sd">                avoiding re-reading written COGs from storage.</span>
+<span class="sd">            sample_cog_bytes: Optional bytes of one written COG to pass to</span>
+<span class="sd">                `rio_stac.create_stac_item` in memory instead of re-reading it</span>
+<span class="sd">                from storage.</span>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="n">get_stac_item</span><span class="p">(</span>
             <span class="n">itempath</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_itempath</span><span class="p">,</span>
@@ -299,6 +306,8 @@
             <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
             <span class="n">source_items</span><span class="o">=</span><span class="n">source_items</span><span class="p">,</span>
             <span class="n">file_info</span><span class="o">=</span><span class="n">file_info</span><span class="p">,</span>
+            <span class="n">raster_info</span><span class="o">=</span><span class="n">raster_info</span><span class="p">,</span>
+            <span class="n">sample_cog_bytes</span><span class="o">=</span><span class="n">sample_cog_bytes</span><span class="p">,</span>
             <span class="n">collection_url_root</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_collection_url_root</span><span class="p">,</span>
             <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_kwargs</span><span class="p">,</span>
         <span class="p">)</span></div>
@@ -323,6 +332,8 @@
     <span class="n">thumbnail</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">thumbnail_max_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">512</span><span class="p">,</span>
     <span class="n">file_info</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">raster_info</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">sample_cog_bytes</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create a STAC Item.</span>
@@ -397,11 +408,16 @@
     <span class="n">assets</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">has_eo_bands</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">for</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
-        <span class="n">raster_info</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">asset_raster_info</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="n">full_path</span> <span class="o">=</span> <span class="n">itempath</span><span class="o">.</span><span class="n">path</span><span class="p">(</span><span class="n">item_id</span><span class="p">,</span> <span class="n">variable</span><span class="p">,</span> <span class="n">absolute</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"with_raster"</span><span class="p">):</span>
-            <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">full_path</span><span class="p">)</span> <span class="k">as</span> <span class="n">src_dst</span><span class="p">:</span>
-                <span class="n">raster_info</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"raster:bands"</span><span class="p">:</span> <span class="n">get_raster_info</span><span class="p">(</span><span class="n">src_dst</span><span class="p">,</span> <span class="n">max_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">)}</span>
+            <span class="k">if</span> <span class="n">raster_info</span> <span class="ow">and</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">raster_info</span><span class="p">:</span>
+                <span class="n">asset_raster_info</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"raster:bands"</span><span class="p">:</span> <span class="n">raster_info</span><span class="p">[</span><span class="n">variable</span><span class="p">]}</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">full_path</span><span class="p">)</span> <span class="k">as</span> <span class="n">src_dst</span><span class="p">:</span>
+                    <span class="n">asset_raster_info</span> <span class="o">=</span> <span class="p">{</span>
+                        <span class="s2">"raster:bands"</span><span class="p">:</span> <span class="n">get_raster_info</span><span class="p">(</span><span class="n">src_dst</span><span class="p">,</span> <span class="n">max_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">)</span>
+                    <span class="p">}</span>
 
         <span class="n">override</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">((</span><span class="n">asset_overrides</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable</span><span class="p">,</span> <span class="p">{}))</span>
         <span class="n">override_extra</span> <span class="o">=</span> <span class="n">override</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"extra_fields"</span><span class="p">,</span> <span class="p">{})</span>
@@ -411,7 +427,7 @@
             <span class="s2">"roles"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"data"</span><span class="p">],</span>
             <span class="o">**</span><span class="n">override</span><span class="p">,</span>
         <span class="p">}</span>
-        <span class="n">extra_fields</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">raster_info</span><span class="p">,</span> <span class="o">**</span><span class="n">asset_file_info</span><span class="p">,</span> <span class="o">**</span><span class="n">override_extra</span><span class="p">}</span>
+        <span class="n">extra_fields</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">asset_raster_info</span><span class="p">,</span> <span class="o">**</span><span class="n">asset_file_info</span><span class="p">,</span> <span class="o">**</span><span class="n">override_extra</span><span class="p">}</span>
         <span class="k">if</span> <span class="s2">"eo:bands"</span> <span class="ow">in</span> <span class="n">extra_fields</span><span class="p">:</span>
             <span class="n">has_eo_bands</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="n">assets</span><span class="p">[</span><span class="n">variable</span><span class="p">]</span> <span class="o">=</span> <span class="n">Asset</span><span class="p">(</span>
@@ -428,9 +444,7 @@
         <span class="p">)</span>
         <span class="n">input_datetime</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">strptime</span><span class="p">(</span><span class="n">input_datetime</span><span class="p">,</span> <span class="n">format_string</span><span class="p">)</span>
 
-    <span class="n">an_href</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">assets</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span><span class="o">.</span><span class="n">href</span>
-    <span class="n">item</span> <span class="o">=</span> <span class="n">create_stac_item</span><span class="p">(</span>
-        <span class="n">an_href</span><span class="p">,</span>
+    <span class="n">stac_kwargs</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
         <span class="nb">id</span><span class="o">=</span><span class="n">stac_id</span><span class="p">,</span>
         <span class="n">input_datetime</span><span class="o">=</span><span class="n">input_datetime</span><span class="p">,</span>
         <span class="n">assets</span><span class="o">=</span><span class="n">assets</span><span class="p">,</span>
@@ -440,6 +454,12 @@
         <span class="n">collection</span><span class="o">=</span><span class="n">collection</span><span class="p">,</span>
         <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="k">if</span> <span class="n">sample_cog_bytes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">MemoryFile</span><span class="p">(</span><span class="n">sample_cog_bytes</span><span class="p">)</span> <span class="k">as</span> <span class="n">mem</span><span class="p">,</span> <span class="n">mem</span><span class="o">.</span><span class="n">open</span><span class="p">()</span> <span class="k">as</span> <span class="n">src_dst</span><span class="p">:</span>
+            <span class="n">item</span> <span class="o">=</span> <span class="n">create_stac_item</span><span class="p">(</span><span class="n">src_dst</span><span class="p">,</span> <span class="o">**</span><span class="n">stac_kwargs</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">an_href</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">assets</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span><span class="o">.</span><span class="n">href</span>
+        <span class="n">item</span> <span class="o">=</span> <span class="n">create_stac_item</span><span class="p">(</span><span class="n">an_href</span><span class="p">,</span> <span class="o">**</span><span class="n">stac_kwargs</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">source_items</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">disable_derived_from</span><span class="p">:</span>
         <span class="n">item</span><span class="o">.</span><span class="n">add_asset</span><span class="p">(</span>
             <span class="s2">"source-items"</span><span class="p">,</span> <span class="n">write_source_items</span><span class="p">(</span><span class="n">source_items</span><span class="p">,</span> <span class="n">itempath</span><span class="p">,</span> <span class="n">item_id</span><span class="p">)</span>
