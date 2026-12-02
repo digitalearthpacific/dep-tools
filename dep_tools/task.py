@@ -168,9 +168,20 @@ class StacTask(AreaTask):
 
         if self.stac_creator is not None and self.stac_writer is not None:
             file_info = getattr(self.writer, "file_info", None) or None
-            stac_item = self.stac_creator.process(
-                output_data, self.id, source_items=items, file_info=file_info
-            )
+            raster_info = getattr(self.writer, "raster_info", None) or None
+            sample_cog_bytes = getattr(self.writer, "sample_cog_bytes", None)
+            try:
+                stac_item = self.stac_creator.process(
+                    output_data,
+                    self.id,
+                    source_items=items,
+                    file_info=file_info,
+                    raster_info=raster_info,
+                    sample_cog_bytes=sample_cog_bytes,
+                )
+            finally:
+                if hasattr(self.writer, "sample_cog_bytes"):
+                    self.writer.sample_cog_bytes = None
             self.stac_writer.write(stac_item, self.id)
 
         return paths

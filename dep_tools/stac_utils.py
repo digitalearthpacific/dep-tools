@@ -199,6 +199,8 @@ class StacCreator(Processor):
         item_id: str,
         source_items: list[Item | dict] | None = None,
         file_info: dict[str, dict] | None = None,
+        raster_info: dict[str, list[dict]] | None = None,
+        sample_cog_bytes: bytes | None = None,
     ) -> Item | str:
         """Create the STAC Item for `data`.
 
@@ -210,6 +212,11 @@ class StacCreator(Processor):
             file_info: Optional per-asset STAC File Info fields (e.g.
                 `{"red": {"file:size": ..., "file:checksum": ...}}`), typically
                 recorded by :class:`DsCogWriter`.
+            raster_info: Optional precomputed `raster:bands` per variable,
+                avoiding re-reading written COGs from storage.
+            sample_cog_bytes: Optional bytes of one written COG to pass to
+                `rio_stac.create_stac_item` in memory instead of re-reading it
+                from storage.
         """
         return get_stac_item(
             itempath=self._itempath,
@@ -217,6 +224,8 @@ class StacCreator(Processor):
             data=data,
             source_items=source_items,
             file_info=file_info,
+            raster_info=raster_info,
+            sample_cog_bytes=sample_cog_bytes,
             collection_url_root=self._collection_url_root,
             **self._kwargs,
         )
@@ -237,6 +246,8 @@ def get_stac_item(
     thumbnail: str | None = None,
     thumbnail_max_size: int = 512,
     file_info: dict[str, dict] | None = None,
+    raster_info: dict[str, list[dict]] | None = None,
+    sample_cog_bytes: bytes | None = None,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -311,11 +322,16 @@ def get_stac_item(
     assets = {}
     has_eo_bands = False
     for variable in data:
-        raster_info = {}
+        asset_raster_info = {}
         full_path = itempath.path(item_id, variable, absolute=True)
         if kwargs.get("with_raster"):
-            with rasterio.open(full_path) as src_dst:
-                raster_info = {"raster:bands": get_raster_info(src_dst, max_size=1024)}
+            if raster_info and variable in raster_info:
+                asset_raster_info = {"raster:bands": raster_info[variable]}
+            else:
+                with rasterio.open(full_path) as src_dst:
+                    asset_raster_info = {
+                        "raster:bands": get_raster_info(src_dst, max_size=1024)
+                    }
 
         override = dict((asset_overrides or {}).get(variable, {}))
         override_extra = override.pop("extra_fields", {})
@@ -325,7 +341,7 @@ def get_stac_item(
             "roles": ["data"],
             **override,
         }
-        extra_fields = {**raster_info, **asset_file_info, **override_extra}
+        extra_fields = {**asset_raster_info, **asset_file_info, **override_extra}
         if "eo:bands" in extra_fields:
             has_eo_bands = True
         assets[variable] = Asset(
@@ -342,9 +358,7 @@ def get_stac_item(
         )
         input_datetime = datetime.strptime(input_datetime, format_string)
 
-    an_href = next(iter(assets.values())).href
-    item = create_stac_item(
-        an_href,
+    stac_kwargs = dict(
         id=stac_id,
         input_datetime=input_datetime,
         assets=assets,
@@ -354,6 +368,12 @@ def get_stac_item(
         collection=collection,
         **kwargs,
     )
+    if sample_cog_bytes is not None:
+        with rasterio.io.MemoryFile(sample_cog_bytes) as mem, mem.open() as src_dst:
+            item = create_stac_item(src_dst, **stac_kwargs)
+    else:
+        an_href = next(iter(assets.values())).href
+        item = create_stac_item(an_href, **stac_kwargs)
     if source_items and not disable_derived_from:
         item.add_asset(
             "source-items", write_source_items(source_items, itempath, item_id)

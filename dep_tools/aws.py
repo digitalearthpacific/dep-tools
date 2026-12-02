@@ -13,9 +13,20 @@ from obstore.auth.boto3 import Boto3CredentialProvider
 from obstore.store import S3Store
 from odc.geo.xr import to_cog
 from pystac import Item
+from rasterio.io import MemoryFile as RasterioMemoryFile
+from rio_stac.stac import get_raster_info
 from xarray import DataArray, Dataset
 
 from .utils import file_info_for_bytes
+
+
+def _cog_write_metadata(binary_data: bytes) -> dict:
+    """Compute file info and rio-stac raster:bands from in-memory COG bytes."""
+    meta: dict = file_info_for_bytes(binary_data)
+    with RasterioMemoryFile(binary_data) as mem, mem.open() as src:
+        meta["raster:bands"] = get_raster_info(src, max_size=1024)
+    meta["_bytes"] = binary_data
+    return meta
 
 
 def object_exists(bucket: str, key: str, client: BaseClient | None = None) -> bool:
@@ -120,7 +131,7 @@ def write_to_s3(
                 ContentType="image/tiff",
                 **s3_dump_kwargs,
             )
-            return file_info_for_bytes(binary_data)
+            return _cog_write_metadata(binary_data)
 
         else:
             with BytesIO() as binary_data:
@@ -134,7 +145,7 @@ def write_to_s3(
                     ContentType="image/tiff",
                     **s3_dump_kwargs,
                 )
-                return file_info_for_bytes(raw)
+                return _cog_write_metadata(raw)
 
     elif isinstance(d, GeoDataFrame):
         with MemoryFile() as buffer:
