@@ -544,3 +544,29 @@ def test_tile_id_property(itempath, dataset):
         get_stac_item(itempath, ["12", "34"], dataset).properties["dep:tile_id"]
         == "12,34"
     )
+
+
+def test_asset_overrides_extra_fields_and_eo_extension(itempath, dataset):
+    from dep_tools.stac_utils import EO_SCHEMA
+
+    base_item = get_stac_item(itempath, "12,34", dataset, with_raster=True)
+    assert EO_SCHEMA not in base_item.stac_extensions
+
+    eo_bands = [{"name": "B04", "common_name": "red", "center_wavelength": 0.665}]
+    overrides = {
+        "wofs": {
+            "title": "Water observations",
+            "extra_fields": {"eo:bands": eo_bands},
+        }
+    }
+    item = get_stac_item(
+        itempath, "12,34", dataset, with_raster=True, asset_overrides=overrides
+    )
+    assert EO_SCHEMA in item.stac_extensions
+    asset = item.assets["wofs"]
+    assert asset.title == "Water observations"
+    assert asset.extra_fields["eo:bands"] == eo_bands
+    # Preserves generated raster:bands alongside custom extra_fields
+    assert "raster:bands" in asset.extra_fields
+    # Does not mutate caller's overrides dict
+    assert "extra_fields" in overrides["wofs"]
