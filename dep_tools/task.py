@@ -168,7 +168,7 @@ class StacTask(AreaTask):
 
         if self.stac_creator is not None and self.stac_writer is not None:
             file_info = getattr(self.writer, "file_info", None) or None
-            raster_info = getattr(self.writer, "raster_info", None) or None
+            band_fields = getattr(self.writer, "band_fields", None) or None
             sample_cog_bytes = getattr(self.writer, "sample_cog_bytes", None)
             try:
                 stac_item = self.stac_creator.process(
@@ -176,7 +176,7 @@ class StacTask(AreaTask):
                     self.id,
                     source_items=items,
                     file_info=file_info,
-                    raster_info=raster_info,
+                    band_fields=band_fields,
                     sample_cog_bytes=sample_cog_bytes,
                 )
             finally:

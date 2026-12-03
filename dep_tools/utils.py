@@ -439,6 +439,7 @@ def scale_to_int16(
     return xr
 
 
+# TODO: Add a test for this? Will it continue to work for projection v2.x?
 def fix_bad_epsgs(item_collection: ItemCollection) -> None:
     """Repair some band EPSG codes in stac items loaded from the MSPC.
 
