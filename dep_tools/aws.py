@@ -20,12 +20,14 @@ from xarray import DataArray, Dataset
 from .utils import file_info_for_bytes
 
 
-def _cog_write_metadata(binary_data: bytes, with_raster: bool) -> dict:
+def _cog_write_metadata(
+    binary_data: bytes, with_raster: bool, with_statistics: bool
+) -> dict:
     """Compute file info and rio-stac band fields from in-memory COG bytes."""
     meta: dict = file_info_for_bytes(binary_data)
     with RasterioMemoryFile(binary_data) as mem, mem.open() as src:
         meta["_band_fields"] = get_asset_band_fields(
-            src, with_raster=with_raster, with_statistics=with_raster
+            src, with_raster=with_raster, with_statistics=with_statistics
         )
     meta["_bytes"] = binary_data
     return meta
@@ -86,6 +88,7 @@ def write_to_s3(
     client: BaseClient | None = None,
     s3_dump_kwargs: dict = dict(),
     with_raster: bool = False,
+    with_statistics: bool = False,
     **kwargs,
 ):
     """Writes a given object to s3.
@@ -109,9 +112,10 @@ def write_to_s3(
         with_raster: For xarray objects, the STAC band fields
             (:func:`rio_stac.stac.get_asset_band_fields`) are computed from the
             COG in memory and returned, so :class:`StacCreator` doesn't re-read
-            each COG from S3. Set `with_raster=True` to also compute
-            `statistics` and the raster extension fields, as on
-            :class:`StacCreator`.
+            each COG from S3. Set `with_raster` and `with_statistics` as on
+            :class:`StacCreator` to also compute the raster extension fields
+            and `statistics`.
+        with_statistics: See `with_raster`.
         **kwargs: Additional arguments to the writing function, if the object is
             a :py:class:`geopandas.GeoDataFrame` or :py:class:`xarray.DataArray` /
             :py:class:`xarray.Dataset`.
@@ -140,7 +144,7 @@ def write_to_s3(
                 ContentType="image/tiff",
                 **s3_dump_kwargs,
             )
-            return _cog_write_metadata(binary_data, with_raster)
+            return _cog_write_metadata(binary_data, with_raster, with_statistics)
 
         else:
             with BytesIO() as binary_data:
@@ -154,7 +158,7 @@ def write_to_s3(
                     ContentType="image/tiff",
                     **s3_dump_kwargs,
                 )
-                return _cog_write_metadata(raw, with_raster)
+                return _cog_write_metadata(raw, with_raster, with_statistics)
 
     elif isinstance(d, GeoDataFrame):
         with MemoryFile() as buffer:

@@ -52,7 +52,7 @@ class DsCogWriter(Writer):
             **kwargs: Additional arguments to :func:`write_function`. With
                 :func:`write_to_s3`, the STAC band fields are computed from the
                 COGs in memory and recorded in `band_fields`; pass
-                `with_raster=True` as on :class:`StacCreator`.
+                `with_raster` and `with_statistics` as on :class:`StacCreator`.
         """
         self._itempath = itempath
         self._write_multithreaded = write_multithreaded

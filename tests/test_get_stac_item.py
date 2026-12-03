@@ -100,7 +100,9 @@ def test_get_stac_item_properties(stac_item):
 
 
 def test_stac_v1_1_and_v2_extensions(itempath, dataset):
-    item = get_stac_item(itempath, "12,34", dataset, with_raster=True)
+    item = get_stac_item(
+        itempath, "12,34", dataset, with_raster=True, with_statistics=True
+    )
     assert item.to_dict()["stac_version"] == "1.1.0"
     assert {
         "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
@@ -114,6 +116,16 @@ def test_stac_v1_1_and_v2_extensions(itempath, dataset):
     asset = item.assets["wofs"].extra_fields
     assert {"data_type", "statistics", "raster:scale"} <= asset.keys()
     assert "raster:bands" not in asset
+
+
+def test_with_statistics_without_with_raster(itempath, dataset):
+    asset = (
+        get_stac_item(itempath, "12,34", dataset, with_statistics=True)
+        .assets["wofs"]
+        .extra_fields
+    )
+    assert "statistics" in asset
+    assert not any(key.startswith("raster:") for key in asset)
 
 
 def test_core_band_fields_without_with_raster(itempath, dataset):
@@ -603,7 +615,7 @@ def test_asset_overrides_extra_fields_and_eo_extension(itempath, dataset):
     assert asset.title == "Water observations"
     assert asset.extra_fields.items() >= eo_fields.items()
     # Preserves generated band fields alongside custom extra_fields
-    assert "statistics" in asset.extra_fields
+    assert "raster:scale" in asset.extra_fields
     # Does not mutate caller's overrides dict
     assert "extra_fields" in overrides["wofs"]
 
@@ -736,7 +748,7 @@ def test_file_info_extension_and_writer_hashing(tmp_itempath, dataset, monkeypat
     assert (
         asset.extra_fields["file:checksum"] == writer.file_info["wofs"]["file:checksum"]
     )
-    assert "statistics" in asset.extra_fields
+    assert "raster:scale" in asset.extra_fields
 
 
 def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
@@ -771,6 +783,7 @@ def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
         write_function=write_to_s3,
         bucket="test-bucket",
         with_raster=True,
+        with_statistics=True,
     )
     writer.write(ds, "12,34")
 
@@ -786,7 +799,7 @@ def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
 
     monkeypatch.setattr(rasterio, "open", fail_open)
 
-    item = StacCreator(s3_itempath, with_raster=True).process(
+    item = StacCreator(s3_itempath, with_raster=True, with_statistics=True).process(
         ds,
         "12,34",
         file_info=writer.file_info,

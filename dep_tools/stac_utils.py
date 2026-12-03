@@ -250,6 +250,7 @@ def get_stac_item(
     band_fields: dict[str, dict] | None = None,
     sample_cog_bytes: bytes | None = None,
     with_raster: bool = False,
+    with_statistics: bool = False,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -261,8 +262,9 @@ def get_stac_item(
       properties of the output.
     - The STAC 1.1 band fields are added to each variable's asset, from
       `band_fields` or by reading the written COG: always `data_type`,
-      `nodata` and `unit`, and with `with_raster=True` also `statistics` and
-      the raster extension fields (`raster:scale`, `raster:histogram`, ...).
+      `nodata` and `unit`, with `with_raster=True` also the raster extension
+      fields (`raster:scale`, `raster:histogram`, ...), and with
+      `with_statistics=True` also `statistics`.
     - The self href of the output is set, using `itempath.stac_path`.
     - Provenance: `processing:datetime` is set to the current UTC time (processing
       extension). The input Items given as `source_items` are written as a
@@ -322,8 +324,10 @@ def get_stac_item(
         sample_cog_bytes: Optional bytes of one written COG to pass to
             :func:`rio_stac.create_stac_item` in memory (for the geometry and
             `proj:*` properties) instead of re-reading it from storage.
-        with_raster: Also add `statistics` and the raster extension fields to
-            the band fields. Reading the pixels for these takes extra time.
+        with_raster: Also add the raster extension fields to the band fields.
+            `raster:histogram` reads the pixels, which takes extra time.
+        with_statistics: Also add `statistics` to the band fields. This reads
+            the pixels, which takes extra time.
         **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
 
     Returns:
@@ -347,7 +351,7 @@ def get_stac_item(
         else:
             with rasterio.open(full_path) as src_dst:
                 asset_band_fields = get_asset_band_fields(
-                    src_dst, with_raster=with_raster, with_statistics=with_raster
+                    src_dst, with_raster=with_raster, with_statistics=with_statistics
                 )
 
         override = dict((asset_overrides or {}).get(variable, {}))
