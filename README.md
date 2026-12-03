@@ -5,6 +5,44 @@ process, write, and keep track of geospatial products created as part of the
 Digital Earth Pacific project. It was conceived to provide a framework to aid
 scaling products across the Pacific.
 
+## What dep-tools does
+
+Digital Earth Pacific (DEP) makes products from free satellite data, such as
+Landsat and Sentinel-2. Each product covers many Pacific countries over many
+years. That is too much data for one computer at one time. dep-tools splits the
+work into small tasks and runs each task the same way.
+
+A product goes through five steps:
+
+1. **Divide the area into tiles.** A fixed grid covers the Pacific in one
+   projection (EPSG:3832), which works across the 180° meridian. Each tile is
+   one task. Many tasks can run at the same time, for example in Argo
+   Workflows.
+2. **Find the input data.** A search of a STAC catalog, such as Microsoft
+   Planetary Computer or the USGS Landsat catalog, finds the scenes for the
+   tile and the time period. dep-tools also corrects some known errors in
+   these catalogs.
+3. **Load and process the data.** The scenes load into Xarray, and Dask reads
+   them only when needed. A processor then makes the product, for example a
+   cloud-free composite or a water map. The processor is usually the only part
+   that each product writes itself.
+4. **Write the outputs.** Each output variable becomes a cloud-optimized
+   GeoTIFF (COG). The path comes from the product name, version, tile and time.
+   Outputs go to S3 or to a local disk.
+5. **Describe the outputs.** Each tile gets a STAC Item. The Item records the
+   time period, the area and the projection. It can also record the data type
+   and statistics of each band, and the size and checksum of each file. It
+   also records the input scenes and the software version, so
+   you can see how the output was made.
+
+Each product repository uses these same steps. So all DEP products have the
+same file layout and the same metadata, and you can find and load them with
+the same tools.
+
+The STAC Items follow STAC 1.1 and version 2 of the projection, raster and eo
+extensions. dep-tools can also collect the Items of a product into one
+stac-geoparquet file, so you can search a whole product quickly.
+
 ## Installation
 
 This package requires a local installation of gdal.
