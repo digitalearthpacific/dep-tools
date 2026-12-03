@@ -198,6 +198,10 @@ class AwsStacTask(StacTask):
     All other arguments are as for :py:class:`StacTask`.
 
     Args:
+        with_raster: Passed to the default writer and STAC creator, see
+            :func:`get_stac_item`. The writer then computes the band fields
+            from the COGs in memory, so they are not read again from S3.
+        with_statistics: As for `with_raster`.
         **kwargs: Additional arguments passed to :py:class:`StacTask`.
     """
 
@@ -211,10 +215,13 @@ class AwsStacTask(StacTask):
         processor: Processor,
         post_processor: Processor | None = None,
         logger: Logger = getLogger(),
+        with_raster: bool = False,
+        with_statistics: bool = False,
         **kwargs,
     ):
-        writer = kwargs.pop("writer", AwsDsCogWriter(itempath))
-        stac_creator = kwargs.pop("stac_creator", StacCreator(itempath))
+        band_options = dict(with_raster=with_raster, with_statistics=with_statistics)
+        writer = kwargs.pop("writer", AwsDsCogWriter(itempath, **band_options))
+        stac_creator = kwargs.pop("stac_creator", StacCreator(itempath, **band_options))
         stac_writer = kwargs.pop("stac_writer", AwsStacWriter(itempath))
         super().__init__(
             id=id,
