@@ -232,6 +232,15 @@ class StacCreator(Processor):
         )
 
 
+def _has_band_fields(fields: dict, with_raster: bool, with_statistics: bool) -> bool:
+    """Whether precomputed band `fields` include the fields that `with_raster`
+    and `with_statistics` ask for."""
+    keys = {key for band in [fields, *fields.get("bands", [])] for key in band}
+    return (not with_statistics or "statistics" in keys) and (
+        not with_raster or any(key.startswith("raster:") for key in keys)
+    )
+
+
 def get_stac_item(
     itempath: GenericItemPath,
     item_id: str,
@@ -320,7 +329,9 @@ def get_stac_item(
         band_fields: Optional precomputed band fields (see
             :func:`rio_stac.stac.get_asset_band_fields`) per variable, avoiding
             re-reading written COGs from storage. :class:`DsCogWriter` records
-            them when its write function is :func:`write_to_s3`.
+            them when its write function is :func:`write_to_s3`. A COG is
+            still read if its fields lack what `with_raster` or
+            `with_statistics` ask for.
         sample_cog_bytes: Optional bytes of one written COG to pass to
             :func:`rio_stac.create_stac_item` in memory (for the geometry and
             `proj:*` properties) instead of re-reading it from storage.
@@ -346,8 +357,9 @@ def get_stac_item(
     assets = {}
     for variable in data:
         full_path = itempath.path(item_id, variable, absolute=True)
-        if band_fields and variable in band_fields:
-            asset_band_fields = band_fields[variable]
+        precomputed = (band_fields or {}).get(variable)
+        if precomputed and _has_band_fields(precomputed, with_raster, with_statistics):
+            asset_band_fields = precomputed
         else:
             with rasterio.open(full_path) as src_dst:
                 asset_band_fields = get_asset_band_fields(

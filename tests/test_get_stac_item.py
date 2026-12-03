@@ -128,6 +128,20 @@ def test_with_statistics_without_with_raster(itempath, dataset):
     assert not any(key.startswith("raster:") for key in asset)
 
 
+def test_precomputed_band_fields(itempath, dataset):
+    # Used when they have what is asked for
+    precomputed = {"wofs": {"data_type": "precomputed"}}
+    asset = get_stac_item(itempath, "12,34", dataset, band_fields=precomputed)
+    assert asset.assets["wofs"].extra_fields["data_type"] == "precomputed"
+
+    # Otherwise the COG is read
+    asset = get_stac_item(
+        itempath, "12,34", dataset, band_fields=precomputed, with_statistics=True
+    )
+    assert asset.assets["wofs"].extra_fields["data_type"] == "float32"
+    assert "statistics" in asset.assets["wofs"].extra_fields
+
+
 def test_core_band_fields_without_with_raster(itempath, dataset):
     asset = get_stac_item(itempath, "12,34", dataset).assets["wofs"].extra_fields
     assert "data_type" in asset
