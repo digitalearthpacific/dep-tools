@@ -454,13 +454,16 @@ def fix_bad_epsgs(item_collection: ItemCollection) -> None:
         The input items, with any bad EPSG codes fixed.
     """
     for item in item_collection:
-        if item.collection_id == "landsat-c2-l2":
-            if "proj:epsg" in item.properties:
-                epsg = str(item.properties["proj:epsg"])
-                item.properties["proj:epsg"] = int(f"{epsg[0:3]}{int(epsg[3:]):02d}")
-            elif "proj:code" in item.properties:
-                epsg = str(item.ext.proj.epsg)
-                item.ext.proj.epsg = int(f"{epsg[0:3]}{int(epsg[3:]):02d}")
+        # ext.proj.epsg reads proj:code, or proj:epsg on unmigrated items, and
+        # writes proj:code
+        if (
+            item.collection_id == "landsat-c2-l2"
+            and item.ext.has("proj")
+            and (epsg := item.ext.proj.epsg)
+        ):
+            epsg = str(epsg)
+            item.ext.proj.epsg = int(f"{epsg[0:3]}{int(epsg[3:]):02d}")
+            item.properties.pop("proj:epsg", None)
 
 
 def remove_bad_items(item_collection: ItemCollection) -> ItemCollection:

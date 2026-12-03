@@ -213,7 +213,10 @@ class StacCreator(Processor):
                 recorded by :class:`DsCogWriter`.
             band_fields: Optional precomputed band fields (see
                 :func:`rio_stac.stac.get_asset_band_fields`) per variable,
-                avoiding re-reading written COGs from storage.
+                avoiding re-reading written COGs from storage. Used with
+                `with_raster=True`; :class:`DsCogWriter` records them when
+                its write function is :func:`write_to_s3` with
+                `with_raster=True`.
             sample_cog_bytes: Optional bytes of one written COG to pass to
                 `rio_stac.create_stac_item` in memory instead of re-reading it
                 from storage.
@@ -252,13 +255,15 @@ def get_stac_item(
 ) -> Item:
     """Create a STAC Item.
 
-    This is a wrapper around :func:`rio_stac.create_stac_item` which adds the folllowing
+    This is a wrapper around :func:`rio_stac.create_stac_item` which adds the following
     functionality:
 
     - It copies information at the "stac_properties" attribute of `data` to the
       properties of the output.
-    - If the kwargs include "with_raster=True" and `data` is an
-      :class:`xarray.Dataset`, raster information is created for each variable.
+    - If the kwargs include `with_raster=True`, the STAC 1.1 band fields
+      (`data_type`, `nodata`, `statistics`, `raster:*`) are added to each
+      variable's asset, from `band_fields` or by reading the written COG.
+      Without it, a warning is emitted and the assets have no band fields.
     - The self href of the output is set, using `itempath.stac_path`.
     - Provenance: `processing:datetime` is set to the current UTC time (processing
       extension). The input Items given as `source_items` are written as a
@@ -301,11 +306,26 @@ def get_stac_item(
         source_items: The input STAC Items `data` was made from, as dicts or
             :class:`pystac.Item`. Written as the `source-items` asset unless
             `disable_derived_from` is set.
+        providers: The `providers` property. Defaults to Digital Earth Pacific
+            as producer and processor; pass `[]` to leave it unset.
+        parameters: Optional processing parameters, written as `dep:parameters`.
         thumbnail: Optional variable name in `data` (an RGB or RGBA uint8
             DataArray, e.g. `"visual"`) to render as a downsampled PNG thumbnail
             and attach as the `thumbnail` asset (`roles: ["thumbnail"]`).
         thumbnail_max_size: Maximum width/height in pixels for the thumbnail PNG.
-        **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
+        file_info: Optional per-asset STAC File Info fields (e.g.
+            `{"red": {"file:size": ..., "file:checksum": ...}}`), typically
+            recorded by :class:`DsCogWriter`.
+        band_fields: Optional precomputed band fields (see
+            :func:`rio_stac.stac.get_asset_band_fields`) per variable, avoiding
+            re-reading written COGs from storage. Used with `with_raster=True`;
+            :class:`DsCogWriter` records them when its write function is
+            :func:`write_to_s3` with `with_raster=True`.
+        sample_cog_bytes: Optional bytes of one written COG to pass to
+            :func:`rio_stac.create_stac_item` in memory (for the geometry and
+            `proj:*` properties) instead of re-reading it from storage.
+        **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`,
+            such as `with_raster=True` to add the band fields described above.
 
     Returns:
         A STAC Item.
@@ -619,14 +639,13 @@ def set_stac_properties(
     return output_xr
 
 
-# TODO: Drop the input item's proj:* properties. The output projection comes from
-# its own COG (with_proj=True), and stale proj:epsg / proj:wkt2 make it invalid
-# against projection v2.
 def copy_stac_properties(item: Item, ds: Dataset) -> Dataset:
     """Copy properties from an :class:`pystac.Item` to the attrs of an :class:`xarray.Dataset`.
 
-    Copy `item`'s properties to `ds["stac_properties"]`, merging/updating any existing
-    values. Sets `ds.attrs["stac_properties"]["start_datetime"]` and
+    Copy `item`'s properties, except `proj:*`, to `ds["stac_properties"]`,
+    merging/updating any existing values. The output's projection comes from its
+    own COG (`with_proj=True`), and the input's (e.g. `proj:epsg`) would make the
+    output invalid against projection v2. Sets `ds.attrs["stac_properties"]["start_datetime"]` and
     `ds.attrs["stac_properties"]["end_datetime"]` to `item.properties["datetime"]`.
     Finally, `item.geometry` is copied to the `ds.attrs["stac_geometry"]`.
 
@@ -638,14 +657,8 @@ def copy_stac_properties(item: Item, ds: Dataset) -> Dataset:
         The input dataset with additional attributes as described above.
 
     """
-    ds.attrs["stac_properties"] = (
-        item.properties.copy()
-        if "stac_properties" not in ds.attrs
-        else {
-            **ds.attrs["stac_properties"],
-            **item.properties,
-        }
-    )
+    properties = {k: v for k, v in item.properties.items() if not k.startswith("proj:")}
+    ds.attrs["stac_properties"] = {**ds.attrs.get("stac_properties", {}), **properties}
     ds.attrs["stac_properties"]["start_datetime"] = ds.attrs["stac_properties"][
         "datetime"
     ]

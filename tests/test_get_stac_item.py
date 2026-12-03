@@ -99,6 +99,23 @@ def test_get_stac_item_properties(stac_item):
     )
 
 
+def test_stac_v1_1_and_v2_extensions(itempath, dataset):
+    item = get_stac_item(itempath, "12,34", dataset, with_raster=True)
+    assert item.to_dict()["stac_version"] == "1.1.0"
+    assert {
+        "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
+        "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    } <= set(item.stac_extensions)
+    assert not [
+        url
+        for url in item.stac_extensions
+        if any(f"/{name}/v1." in url for name in ("projection", "raster", "eo"))
+    ]
+    asset = item.assets["wofs"].extra_fields
+    assert {"data_type", "statistics", "raster:scale"} <= asset.keys()
+    assert "raster:bands" not in asset
+
+
 def test_warns_without_band_fields(itempath, dataset):
     with pytest.warns(UserWarning, match="with_raster"):
         item = get_stac_item(itempath, "12,34", dataset)
@@ -702,6 +719,8 @@ def test_file_info_extension_and_writer_hashing(tmp_itempath, dataset, monkeypat
     )
     writer.write(dataset, "12,34")
     assert "wofs" in writer.file_info
+    # Band fields are only computed on write with with_raster=True
+    assert writer.band_fields == {}
     s3_key = tmp_itempath.path("12,34", "wofs").lstrip("/")
     assert writer.file_info["wofs"] == file_info_for_bytes(uploaded[s3_key])
 
@@ -749,6 +768,7 @@ def test_in_memory_rio_stac_avoids_rereading_written_cogs(dataset, monkeypatch):
         write_multithreaded=True,
         write_function=write_to_s3,
         bucket="test-bucket",
+        with_raster=True,
     )
     writer.write(ds, "12,34")
 
