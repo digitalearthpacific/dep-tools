@@ -116,10 +116,11 @@ def test_stac_v1_1_and_v2_extensions(itempath, dataset):
     assert "raster:bands" not in asset
 
 
-def test_warns_without_band_fields(itempath, dataset):
-    with pytest.warns(UserWarning, match="with_raster"):
-        item = get_stac_item(itempath, "12,34", dataset)
-    assert "data_type" not in item.assets["wofs"].extra_fields
+def test_core_band_fields_without_with_raster(itempath, dataset):
+    asset = get_stac_item(itempath, "12,34", dataset).assets["wofs"].extra_fields
+    assert "data_type" in asset
+    assert "statistics" not in asset
+    assert not any(key.startswith("raster:") for key in asset)
 
 
 def test_get_stac_item_collection_id(stac_item):
@@ -719,8 +720,9 @@ def test_file_info_extension_and_writer_hashing(tmp_itempath, dataset, monkeypat
     )
     writer.write(dataset, "12,34")
     assert "wofs" in writer.file_info
-    # Band fields are only computed on write with with_raster=True
-    assert writer.band_fields == {}
+    # Only the core band fields are computed on write without with_raster
+    assert "data_type" in writer.band_fields["wofs"]
+    assert "statistics" not in writer.band_fields["wofs"]
     s3_key = tmp_itempath.path("12,34", "wofs").lstrip("/")
     assert writer.file_info["wofs"] == file_info_for_bytes(uploaded[s3_key])
 

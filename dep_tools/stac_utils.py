@@ -213,10 +213,8 @@ class StacCreator(Processor):
                 recorded by :class:`DsCogWriter`.
             band_fields: Optional precomputed band fields (see
                 :func:`rio_stac.stac.get_asset_band_fields`) per variable,
-                avoiding re-reading written COGs from storage. Used with
-                `with_raster=True`; :class:`DsCogWriter` records them when
-                its write function is :func:`write_to_s3` with
-                `with_raster=True`.
+                avoiding re-reading written COGs from storage, typically
+                recorded by :class:`DsCogWriter`.
             sample_cog_bytes: Optional bytes of one written COG to pass to
                 `rio_stac.create_stac_item` in memory instead of re-reading it
                 from storage.
@@ -251,6 +249,7 @@ def get_stac_item(
     file_info: dict[str, dict] | None = None,
     band_fields: dict[str, dict] | None = None,
     sample_cog_bytes: bytes | None = None,
+    with_raster: bool = False,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
@@ -260,10 +259,10 @@ def get_stac_item(
 
     - It copies information at the "stac_properties" attribute of `data` to the
       properties of the output.
-    - If the kwargs include `with_raster=True`, the STAC 1.1 band fields
-      (`data_type`, `nodata`, `statistics`, `raster:*`) are added to each
-      variable's asset, from `band_fields` or by reading the written COG.
-      Without it, a warning is emitted and the assets have no band fields.
+    - The STAC 1.1 band fields are added to each variable's asset, from
+      `band_fields` or by reading the written COG: always `data_type`,
+      `nodata` and `unit`, and with `with_raster=True` also `statistics` and
+      the raster extension fields (`raster:scale`, `raster:histogram`, ...).
     - The self href of the output is set, using `itempath.stac_path`.
     - Provenance: `processing:datetime` is set to the current UTC time (processing
       extension). The input Items given as `source_items` are written as a
@@ -318,14 +317,14 @@ def get_stac_item(
             recorded by :class:`DsCogWriter`.
         band_fields: Optional precomputed band fields (see
             :func:`rio_stac.stac.get_asset_band_fields`) per variable, avoiding
-            re-reading written COGs from storage. Used with `with_raster=True`;
-            :class:`DsCogWriter` records them when its write function is
-            :func:`write_to_s3` with `with_raster=True`.
+            re-reading written COGs from storage. :class:`DsCogWriter` records
+            them when its write function is :func:`write_to_s3`.
         sample_cog_bytes: Optional bytes of one written COG to pass to
             :func:`rio_stac.create_stac_item` in memory (for the geometry and
             `proj:*` properties) instead of re-reading it from storage.
-        **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`,
-            such as `with_raster=True` to add the band fields described above.
+        with_raster: Also add `statistics` and the raster extension fields to
+            the band fields. Reading the pixels for these takes extra time.
+        **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
 
     Returns:
         A STAC Item.
@@ -340,22 +339,16 @@ def get_stac_item(
             else data_properties
         )
 
-    if not kwargs.get("with_raster"):
-        warnings.warn(
-            "with_raster is not set, so the assets will have no STAC 1.1 band "
-            "fields (data_type, nodata, statistics). Pass with_raster=True to add them."
-        )
-
     assets = {}
     for variable in data:
-        asset_band_fields = {}
         full_path = itempath.path(item_id, variable, absolute=True)
-        if kwargs.get("with_raster"):
-            if band_fields and variable in band_fields:
-                asset_band_fields = band_fields[variable]
-            else:
-                with rasterio.open(full_path) as src_dst:
-                    asset_band_fields = get_asset_band_fields(src_dst, with_raster=True)
+        if band_fields and variable in band_fields:
+            asset_band_fields = band_fields[variable]
+        else:
+            with rasterio.open(full_path) as src_dst:
+                asset_band_fields = get_asset_band_fields(
+                    src_dst, with_raster=with_raster, with_statistics=with_raster
+                )
 
         override = dict((asset_overrides or {}).get(variable, {}))
         override_extra = override.pop("extra_fields", {})

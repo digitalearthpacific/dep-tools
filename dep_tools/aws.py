@@ -21,12 +21,12 @@ from .utils import file_info_for_bytes
 
 
 def _cog_write_metadata(binary_data: bytes, with_raster: bool) -> dict:
-    """Compute file info, and the rio-stac band fields if `with_raster`, from
-    in-memory COG bytes."""
+    """Compute file info and rio-stac band fields from in-memory COG bytes."""
     meta: dict = file_info_for_bytes(binary_data)
-    if with_raster:
-        with RasterioMemoryFile(binary_data) as mem, mem.open() as src:
-            meta["_band_fields"] = get_asset_band_fields(src, with_raster=True)
+    with RasterioMemoryFile(binary_data) as mem, mem.open() as src:
+        meta["_band_fields"] = get_asset_band_fields(
+            src, with_raster=with_raster, with_statistics=with_raster
+        )
     meta["_bytes"] = binary_data
     return meta
 
@@ -106,11 +106,12 @@ def write_to_s3(
             matters for xarray objects (DataArrays or Datasets).
         client: The s3 client. If not set the default client is used.
         s3_dump_kwargs (): Additional arguments to :py:func:`s3_dump`.
-        with_raster: For xarray objects, also compute the STAC band fields
-            (:func:`rio_stac.stac.get_asset_band_fields`) from the COG in memory
-            and return them. Set it to match `with_raster` on
-            :class:`StacCreator`, which then uses them instead of re-reading
-            each COG from S3.
+        with_raster: For xarray objects, the STAC band fields
+            (:func:`rio_stac.stac.get_asset_band_fields`) are computed from the
+            COG in memory and returned, so :class:`StacCreator` doesn't re-read
+            each COG from S3. Set `with_raster=True` to also compute
+            `statistics` and the raster extension fields, as on
+            :class:`StacCreator`.
         **kwargs: Additional arguments to the writing function, if the object is
             a :py:class:`geopandas.GeoDataFrame` or :py:class:`xarray.DataArray` /
             :py:class:`xarray.Dataset`.
