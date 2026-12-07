@@ -30,7 +30,12 @@ from odc.geo import Geometry
 from .aws import get_s3_bucket_region, object_exists
 from .grids import PACIFIC_EPSG, get_tiles, grid
 from .namers import S3ItemPath
-from .stac_utils import _period_bounds
+from .stac_utils import (
+    _DURATION_RE,
+    _period_bounds,
+    is_duration_period,
+    period_to_rfc3339_interval,
+)
 
 DEFAULT_DEP_STAC_URL = "https://stac.digitalearthpacific.org"
 
@@ -38,6 +43,13 @@ DEFAULT_DEP_STAC_URL = "https://stac.digitalearthpacific.org"
 class OutputFormat(str, Enum):
     tasks = "tasks"
     tile_ids = "tile-ids"
+
+
+class Frequency(str, Enum):
+    annual = "annual"
+    semiannual = "semiannual"
+    quarterly = "quarterly"
+    monthly = "monthly"
 
 
 def format_tile_id(tile_id: list[str | int] | tuple[str | int, ...] | str) -> str:
@@ -80,22 +92,53 @@ def parse_years(years: str) -> list[str]:
     return result
 
 
-def parse_datetime_periods(datetime_period: str) -> list[str]:
-    """Parse one or more comma-separated ISO periods into `<start>/<end>` RFC 3339 intervals.
+def expand_years_with_frequency(years: list[str], frequency: Frequency) -> list[str]:
+    """Expand a list of years into `odc-stats` duration period strings."""
+    periods: list[str] = []
+    for y in years:
+        if frequency == Frequency.annual:
+            periods.append(f"{y}--P1Y")
+        elif frequency == Frequency.semiannual:
+            periods.extend([f"{y}-01--P6M", f"{y}-07--P6M"])
+        elif frequency == Frequency.quarterly:
+            periods.extend([f"{y}-{m:02d}--P3M" for m in (1, 4, 7, 10)])
+        elif frequency == Frequency.monthly:
+            periods.extend([f"{y}-{m:02d}--P1M" for m in range(1, 13)])
+    return periods
 
-    Each token may be any period accepted by :func:`dep_tools.stac_utils._period_bounds`,
-    e.g. ``"2025-01/2025-06"``, ``"2024Q1"``, ``"2025-03"``, or ``"2024-01-01/2024-03-31"``.
+
+def parse_datetime_periods(datetime_period: str) -> list[str]:
+    """Parse one or more comma-separated period strings.
+
+    - `odc-stats` / ISO duration strings (`2023-01--P6M`, `2023-01/P6M`,
+      `2023-01_P6M`) are validated and normalized to canonical `odc-stats` form
+      (`2023-01--P6M`), which is safe for filenames and S3 paths.
+    - Other ISO periods (`2025-01/2025-06`, `2025Q1`, `2025-03`) are expanded
+      to RFC 3339 intervals (`<start>Z/<end>Z`).
     """
     periods: list[str] = []
     for token in (t.strip() for t in datetime_period.split(",") if t.strip()):
         try:
-            start, end_excl = _period_bounds(token)
+            _period_bounds(token)
         except Exception as exc:
             raise ValueError(f"{token!r} is not a valid ISO datetime period") from exc
-        end = end_excl - np.timedelta64(1, "s")
-        start_s = np.datetime_as_string(start, unit="s", timezone="UTC")
-        end_s = np.datetime_as_string(end, unit="s", timezone="UTC")
-        periods.append(f"{start_s}/{end_s}")
+        if is_duration_period(token):
+            m = _DURATION_RE.match(token)
+            assert m is not None
+            start_str, years, months, weeks, days = m.groups()
+            dur = "P" + "".join(
+                f"{val}{unit}"
+                for val, unit in (
+                    (years, "Y"),
+                    (months, "M"),
+                    (weeks, "W"),
+                    (days, "D"),
+                )
+                if val
+            )
+            periods.append(f"{start_str}--{dur}")
+        else:
+            periods.append(period_to_rfc3339_interval(token))
     if not periods:
         raise ValueError(
             f"{datetime_period!r} is not a valid value for --datetime-period"
@@ -197,12 +240,17 @@ def _tiles_from_source_stac(
             geom = _country_geometries([code]).geometry.union_all().simplify(0.0015)
             intersects_geoms.append(geom)
 
+    stac_datetime = (
+        period_to_rfc3339_interval(time_value)
+        if is_duration_period(time_value)
+        else time_value
+    )
     tile_ids: set[str] = set()
     if catalog_url.lower().endswith(".parquet"):
         client = rustac.DuckdbClient()
         search_geoms = intersects_geoms or [None]
         for geom in search_geoms:
-            kwargs: dict[str, Any] = {"datetime": time_value}
+            kwargs: dict[str, Any] = {"datetime": stac_datetime}
             if collection:
                 kwargs["collections"] = [collection]
             if geom is not None:
@@ -226,7 +274,7 @@ def _tiles_from_source_stac(
     for geom in search_geoms:
         kwargs = {
             "collections": [collection],
-            "datetime": time_value,
+            "datetime": stac_datetime,
             "fields": {"include": ["id", "properties.dep:tile_id"]},
             "limit": 1000,
         }
@@ -293,6 +341,7 @@ def generate_tasks(
     *,
     years: str | None = None,
     datetime_period: str | None = None,
+    frequency: Frequency | None = None,
     version: str | None = None,
     regions: str = "ALL",
     tiles: str | None = None,
@@ -311,10 +360,17 @@ def generate_tasks(
     """Build a list of DEP processing tasks as JSON-serializable dicts."""
     if bool(years) == bool(datetime_period):
         raise ValueError("Specify exactly one of --years or --datetime-period")
+    if frequency is not None and years is None:
+        raise ValueError("--frequency can only be used with --years")
 
     if years is not None:
-        time_key = "year"
-        time_values = parse_years(years)
+        parsed_years = parse_years(years)
+        if frequency is not None:
+            time_key = "dt-period"
+            time_values = expand_years_with_frequency(parsed_years, frequency)
+        else:
+            time_key = "year"
+            time_values = parsed_years
     else:
         time_key = "dt-period"
         time_values = parse_datetime_periods(datetime_period)  # type: ignore[arg-type]
@@ -384,7 +440,13 @@ def main(
         str | None,
         typer.Option(
             "--datetime-period",
-            help="ISO period(s), e.g. `2025-01/2025-06`, `2025Q1`, or comma-separated list. Mutually exclusive with --years.",
+            help="ISO or odc-stats period(s), e.g. `2023-01--P6M`, `2025-01/2025-06`, `2025Q1`, or comma-separated list. Mutually exclusive with --years.",
+        ),
+    ] = None,
+    frequency: Annotated[
+        Frequency | None,
+        typer.Option(
+            help="Split --years into odc-stats `dt-period` bins (`annual`, `semiannual`, `quarterly`, `monthly`)."
         ),
     ] = None,
     version: Annotated[
@@ -478,6 +540,7 @@ def main(
         tasks = generate_tasks(
             years=years,
             datetime_period=datetime_period,
+            frequency=frequency,
             version=version,
             regions=regions,
             tiles=tiles,

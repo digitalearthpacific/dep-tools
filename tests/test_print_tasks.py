@@ -250,3 +250,69 @@ def test_cli_invocation_and_stac_geoparquet_typer():
     res_help = runner.invoke(pq_app, ["--help"])
     assert res_help.exit_code == 0
     assert "--no-sign-request" in res_help.output
+
+
+def test_odc_stats_duration_periods_end_to_end():
+    import xarray as xr
+    from dep_tools.namers import S3ItemPath
+    from dep_tools.print_tasks import Frequency
+    from dep_tools.searchers import PystacSearcher
+    from dep_tools.stac_utils import period_to_rfc3339_interval, set_stac_properties
+
+    # All separator variants resolve to the exact same RFC 3339 interval
+    expected = "2023-01-01T00:00:00Z/2023-06-30T23:59:59Z"
+    assert period_to_rfc3339_interval("2023-01--P6M") == expected
+    assert period_to_rfc3339_interval("2023-01/P6M") == expected
+    assert period_to_rfc3339_interval("2023-01_P6M") == expected
+    assert (
+        period_to_rfc3339_interval("2023--P1Y")
+        == "2023-01-01T00:00:00Z/2023-12-31T23:59:59Z"
+    )
+    assert (
+        period_to_rfc3339_interval("2023-01-01--P14D")
+        == "2023-01-01T00:00:00Z/2023-01-14T23:59:59Z"
+    )
+
+    # parse_datetime_periods normalizes duration strings to canonical `--` form
+    assert parse_datetime_periods("2023-01_P6M,2023-07/P6M") == [
+        "2023-01--P6M",
+        "2023-07--P6M",
+    ]
+
+    # --frequency expands --years into odc-stats dt-period strings
+    tasks = generate_tasks(
+        tiles="64,20",
+        years="2023-2024",
+        frequency=Frequency.semiannual,
+        version="1.0.0",
+    )
+    assert tasks == [
+        {"tile-id": "064_020", "dt-period": "2023-01--P6M", "version": "1.0.0"},
+        {"tile-id": "064_020", "dt-period": "2023-07--P6M", "version": "1.0.0"},
+        {"tile-id": "064_020", "dt-period": "2024-01--P6M", "version": "1.0.0"},
+        {"tile-id": "064_020", "dt-period": "2024-07--P6M", "version": "1.0.0"},
+    ]
+
+    # S3ItemPath names folders and STAC files cleanly with `2023-01--P6M`
+    itempath = S3ItemPath(
+        bucket="dep-public-data",
+        sensor="s2",
+        dataset_id="geomad",
+        version="1.0.0",
+        time="2023-01--P6M",
+        region="us-west-2",
+    )
+    assert (
+        itempath.stac_path("064_020".split("_"))
+        == "dep_s2_geomad/1-0-0/064/020/2023-01--P6M/dep_s2_geomad_064_020_2023-01--P6M.stac-item.json"
+    )
+
+    # set_stac_properties handles period="2023-01--P6M"
+    out_ds = set_stac_properties(xr.Dataset(), xr.Dataset(), period="2023-01--P6M")
+    props = out_ds.attrs["stac_properties"]
+    assert props["start_datetime"] == "2023-01-01T00:00:00Z"
+    assert props["end_datetime"] == "2023-06-30T23:59:59Z"
+
+    # PystacSearcher translates duration strings to RFC 3339 for STAC API search
+    searcher = PystacSearcher(client=object(), datetime="2023-01--P6M")
+    assert searcher._kwargs["datetime"] == expected

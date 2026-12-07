@@ -10,6 +10,7 @@ from pystac_client import Client
 
 from dep_tools.exceptions import EmptyCollectionError
 from dep_tools.landsat_utils import items_in_pathrows, pathrows_in_area
+from dep_tools.stac_utils import is_duration_period, period_to_rfc3339_interval
 from dep_tools.utils import fix_bad_epsgs, remove_bad_items, search_across_180
 
 
@@ -63,6 +64,13 @@ class PystacSearcher(Searcher):
 
         self._client = client if client else Client.open(catalog)
         self._raise_errors = raise_empty_collection_error
+        if isinstance(kwargs.get("datetime"), str) and is_duration_period(
+            kwargs["datetime"]
+        ):
+            kwargs = {
+                **kwargs,
+                "datetime": period_to_rfc3339_interval(kwargs["datetime"]),
+            }
         self._kwargs = kwargs
 
     def search(self, area: GeoDataFrame | GeoBox) -> ItemCollection:

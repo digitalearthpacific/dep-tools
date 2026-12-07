@@ -6,12 +6,13 @@ import json
 import os
 from pathlib import Path
 from importlib import metadata
+import re
 import warnings
 
 import antimeridian
 import boto3
 import numpy as np
-from pandas import DataFrame, Period
+from pandas import DataFrame, DateOffset, Period
 from PIL import Image
 from pystac import Asset, Item, Link, MediaType, read_dict
 import pystac_client
@@ -511,13 +512,44 @@ def remove_items_with_existing_stac(grid: DataFrame, itempath: S3ItemPath) -> Da
     return grid[~grid.index.isin(existing_stac_items(list(grid.index), itempath))]
 
 
-def _period_bounds(period: str) -> tuple[np.datetime64, np.datetime64]:
-    """Start and (exclusive) end of an ISO period, as `datetime64[s]`.
+_DURATION_RE = re.compile(
+    r"^(.+?)(?:--|/|_)P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$"
+)
 
-    `period` is a partial ISO date understood by :class:`pandas.Period`
-    (e.g. `"2024"`, `"2024-03"`, `"2024Q1"`, `"2024-03-05"`) or an interval of
-    two of them separated by `/` (e.g. `"2020/2022"`, `"2024-04/2024-09"`).
+
+def is_duration_period(period: str) -> bool:
+    """Whether `period` is a `<start>--P<duration>` (or `/P`, `_P`) string."""
+    m = _DURATION_RE.match(period.strip())
+    return bool(m and any(m.groups()[1:]))
+
+
+def _period_bounds(period: str) -> tuple[np.datetime64, np.datetime64]:
+    """Start and (exclusive) end of an ISO or odc-stats period, as `datetime64[s]`.
+
+    `period` may be:
+    - a partial ISO date understood by :class:`pandas.Period`
+      (e.g. `"2024"`, `"2024-03"`, `"2024Q1"`, `"2024-03-05"`),
+    - an interval of two of them separated by `/`
+      (e.g. `"2020/2022"`, `"2024-04/2024-09"`), or
+    - an `odc-stats` / ISO duration string
+      (e.g. `"2023--P1Y"`, `"2023-01--P6M"`, `"2023-01/P6M"`, `"2023-01_P6M"`,
+      `"2023-01-01--P14D"`).
     """
+    m = _DURATION_RE.match(period.strip())
+    if m and any(m.groups()[1:]):
+        start_str, years, months, weeks, days = m.groups()
+        start_ts = Period(start_str).start_time
+        end_ts = start_ts + DateOffset(
+            years=int(years or 0),
+            months=int(months or 0),
+            weeks=int(weeks or 0),
+            days=int(days or 0),
+        )
+        return (
+            start_ts.to_datetime64().astype("datetime64[s]"),
+            end_ts.to_datetime64().astype("datetime64[s]"),
+        )
+
     first, _, last = period.partition("/")
     return (
         Period(first).start_time.to_datetime64().astype("datetime64[s]"),
@@ -527,6 +559,16 @@ def _period_bounds(period: str) -> tuple[np.datetime64, np.datetime64]:
         .astype("datetime64[s]")
         + np.timedelta64(1, "s"),
     )
+
+
+def period_to_rfc3339_interval(period: str) -> str:
+    """Convert any period accepted by :func:`_period_bounds` into an inclusive
+    RFC 3339 STAC datetime interval (`<start>Z/<end>Z`)."""
+    start, end_excl = _period_bounds(period)
+    end = end_excl - np.timedelta64(1, "s")
+    start_s = np.datetime_as_string(start, unit="s", timezone="UTC")
+    end_s = np.datetime_as_string(end, unit="s", timezone="UTC")
+    return f"{start_s}/{end_s}"
 
 
 def _data_bounds(time: DataArray) -> tuple[np.datetime64, np.datetime64]:
