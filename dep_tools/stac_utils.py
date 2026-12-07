@@ -375,6 +375,7 @@ def get_stac_item(
             **override,
         }
         extra_fields = {**asset_band_fields, **asset_file_info, **override_extra}
+        # TODO: Is this needed? Does dep-tools ever have multi-band COGs?
         if "bands" in asset_band_fields and "bands" in override_extra:
             extra_fields["bands"] = [
                 {**generated, **override_band}
