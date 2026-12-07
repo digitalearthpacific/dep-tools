@@ -320,3 +320,62 @@ def test_odc_stats_duration_periods_end_to_end():
     # PystacSearcher translates duration strings to RFC 3339 for STAC API search
     searcher = PystacSearcher(client=object(), datetime="2023-01--P6M")
     assert searcher._kwargs["datetime"] == expected
+
+
+def test_empty_tiles_falls_back_to_regions_and_check_stac_filters(monkeypatch):
+    from dep_tools.print_tasks import Frequency
+
+    monkeypatch.setattr(
+        print_tasks,
+        "_load_grid_tiles",
+        lambda **_kw: ["064_020", "065_020", "066_020"],
+    )
+
+    search_calls = []
+
+    class FakeSearch:
+        def __init__(self, has_data: bool):
+            self._has_data = has_data
+
+        def items(self):
+            return [object()] if self._has_data else []
+
+    class FakeClient:
+        def search(self, **kwargs):
+            search_calls.append(kwargs)
+            return FakeSearch(kwargs["bbox"] != [0, 0, 0, 0])
+
+    monkeypatch.setattr(
+        print_tasks.pystac_client.Client,
+        "open",
+        lambda _url, **_kw: FakeClient(),
+    )
+    monkeypatch.setattr(
+        print_tasks,
+        "bbox_across_180",
+        lambda geobox: (
+            [0, 0, 0, 0]
+            if geobox == PACIFIC_GRID_10.tile_geobox((65, 20))
+            else [177, -18, 178, -17]
+        ),
+    )
+
+    tasks = generate_tasks(
+        years="2025",
+        frequency=Frequency.annual,
+        version="1.0.0",
+        tiles="",  # empty Argo parameter should fall back to regions
+        regions="FJI",
+        check_stac_catalog="https://earth-search.aws.element84.com/v1",
+        check_stac_collection="sentinel-2-l2a",
+    )
+    assert tasks == [
+        {"tile-id": "064_020", "dt-period": "2025--P1Y", "version": "1.0.0"},
+        {"tile-id": "066_020", "dt-period": "2025--P1Y", "version": "1.0.0"},
+    ]
+    assert all(
+        c["datetime"] == "2025-01-01T00:00:00Z/2025-12-31T23:59:59Z"
+        and c["collections"] == ["sentinel-2-l2a"]
+        and c["max_items"] == 1
+        for c in search_calls
+    )
