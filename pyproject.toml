@@ -31,11 +31,13 @@ dependencies = [
     "rustac>=0.9.5,<0.10",
     "shapely>=2.2,<3",
     "stackstac>=0.5,<0.6",
+    "typer>=0.12",
     "xarray>=2026.9",
 ]
 
 [project.scripts]
-dep-stac-geoparquet = "dep_tools.stac_geoparquet:main"
+dep-print-tasks = "dep_tools.print_tasks:cli"
+dep-stac-geoparquet = "dep_tools.stac_geoparquet:cli"
 
 # Development only, not installed for users. uv syncs the dev group by default.
 [dependency-groups]

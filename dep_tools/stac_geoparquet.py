@@ -5,18 +5,18 @@ Command line::
     dep-stac-geoparquet s3://dep-public-staging/dep_s2_geomad/1-0-0b1/ items.parquet --no-sign-request
 """
 
-import argparse
 import asyncio
 import json
 import os
 from collections.abc import AsyncIterable, AsyncIterator, Iterable
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlparse
 
 import obstore
 from obstore.store import ObjectStore, S3Store
 from pystac import Item
 from rustac import GeoparquetWriter
+import typer
 
 from .aws import s3_store
 
@@ -109,45 +109,57 @@ def _s3(url: str, region: str, skip_signature: bool = False) -> tuple[S3Store, s
     return store, parsed.path.lstrip("/")
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        prog="dep-stac-geoparquet",
-        description="Find the STAC items under an S3 prefix and write them to a stac-geoparquet file.",
-    )
-    parser.add_argument("source", help="S3 prefix to search, e.g. s3://bucket/path/")
-    parser.add_argument(
-        "output", help="Output .parquet file: a local path or s3://bucket/key"
-    )
-    parser.add_argument(
-        "--suffix",
-        default=".stac-item.json",
-        help="Suffix of the STAC item files (default: %(default)s)",
-    )
-    parser.add_argument(
-        "--region",
-        default=os.environ.get("AWS_REGION")
+def main(
+    source: Annotated[
+        str,
+        typer.Argument(help="S3 prefix to search, e.g. s3://bucket/path/"),
+    ],
+    output: Annotated[
+        str,
+        typer.Argument(help="Output .parquet file: a local path or s3://bucket/key"),
+    ],
+    suffix: Annotated[
+        str,
+        typer.Option(help="Suffix of the STAC item files"),
+    ] = ".stac-item.json",
+    region: Annotated[
+        str | None,
+        typer.Option(
+            help="AWS region of the buckets (defaults to AWS_REGION/us-west-2)"
+        ),
+    ] = None,
+    no_sign_request: Annotated[
+        bool,
+        typer.Option(
+            "--no-sign-request",
+            help="Read the source bucket anonymously",
+        ),
+    ] = False,
+) -> None:
+    """Find the STAC items under an S3 prefix and write them to a stac-geoparquet file."""
+    aws_region = (
+        region
+        or os.environ.get("AWS_REGION")
         or os.environ.get("AWS_DEFAULT_REGION")
-        or "us-west-2",
-        help="AWS region of the buckets (default: %(default)s)",
+        or "us-west-2"
     )
-    parser.add_argument(
-        "--no-sign-request",
-        action="store_true",
-        help="Read the source bucket anonymously",
-    )
-    args = parser.parse_args(argv)
-
-    source, prefix = _s3(args.source, args.region, skip_signature=args.no_sign_request)
-    if args.output.startswith("s3://"):
-        store, path = _s3(args.output, args.region)
+    source_store, prefix = _s3(source, aws_region, skip_signature=no_sign_request)
+    if output.startswith("s3://"):
+        store, path = _s3(output, aws_region)
     else:
-        store, path = None, args.output
+        store, path = None, output
 
     count = asyncio.run(
-        write_stac_geoparquet(read_stac_items(source, prefix, args.suffix), path, store)
+        write_stac_geoparquet(
+            read_stac_items(source_store, prefix, suffix), path, store
+        )
     )
-    print(f"Wrote {count} STAC items to {args.output}")
+    print(f"Wrote {count} STAC items to {output}")
+
+
+def cli() -> None:
+    typer.run(main)
 
 
 if __name__ == "__main__":
-    main()
+    cli()
