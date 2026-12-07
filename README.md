@@ -7,8 +7,8 @@ scaling products across the Pacific.
 
 ## Installation
 
-GDAL comes bundled in the rasterio and pyogrio wheels, so you don't need to
-install it yourself.
+GDAL comes bundled in the rasterio and pyogrio (via geopandas) wheels, so you
+don't need to install it yourself.
 
 dep-tools itself can be installed using pip:
 
