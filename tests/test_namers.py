@@ -86,6 +86,20 @@ def test_format_item_id_string():
     assert testItemPath._format_item_id("66", "_") == "066"
 
 
+def test_format_item_id_underscore_numeric():
+    assert testItemPath._format_item_id("064_020", "/") == "064/020"
+    assert testItemPath._format_item_id("64_20", "/") == "064/020"
+    assert testItemPath._format_item_id("64_20", "_") == "064_020"
+    assert (
+        testItemPath.path("064_020", asset_name)
+        == "dep_ls_wofs/1-0-1/064/020/2045/dep_ls_wofs_064_020_2045_mean.tif"
+    )
+
+
+def test_format_item_id_underscore_non_numeric_not_split():
+    assert testItemPath._format_item_id("cook_islands", "/") == "cook_islands"
+
+
 def test_non_padded_format_item_id_iterable():
     assert nonPaddedItemPath._format_item_id(("66", "23"), "_") == "66_23"
 
