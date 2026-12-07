@@ -36,6 +36,7 @@ from .stac_utils import (
     is_duration_period,
     period_to_rfc3339_interval,
 )
+from .utils import bbox_across_180
 
 DEFAULT_DEP_STAC_URL = "https://stac.digitalearthpacific.org"
 
@@ -337,6 +338,49 @@ def _filter_existing_s3(
     return _filter_concurrent(tasks, _is_missing, max_workers=50, limit=limit)
 
 
+def _filter_stac_has_data(
+    tasks: list[dict[str, str]],
+    time_key: str,
+    catalog_url: str,
+    collection: str,
+    resolution: int,
+    limit: int | None,
+) -> list[dict[str, str]]:
+    """Keep only tasks whose tile/period has at least one item in a STAC API."""
+    gridspec = grid(resolution=resolution)
+    thread_local = threading.local()
+
+    def _has_data(task: dict[str, str]) -> bool:
+        if not hasattr(thread_local, "client"):
+            thread_local.client = pystac_client.Client.open(
+                catalog_url, stac_io=StacApiIO(timeout=(10, 30), max_retries=0)
+            )
+        tile_index = tuple(int(i) for i in task["tile-id"].split("_"))
+        geobox = gridspec.tile_geobox(tile_index)
+        bbox = bbox_across_180(geobox)
+        bboxes = bbox if isinstance(bbox, tuple) else (bbox,)
+        tval = task[time_key]
+        stac_datetime = (
+            period_to_rfc3339_interval(tval) if is_duration_period(tval) else tval
+        )
+        search_kwargs = dict(
+            collections=[collection], datetime=stac_datetime, max_items=1
+        )
+        return any(
+            len(list(thread_local.client.search(bbox=b, **search_kwargs).items())) > 0
+            for b in bboxes
+        )
+
+    return _filter_concurrent(tasks, _has_data, max_workers=20, limit=limit)
+
+
+def _nonempty(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
 def generate_tasks(
     *,
     years: str | None = None,
@@ -350,6 +394,8 @@ def generate_tasks(
     aoi: str | None = None,
     source_stac_collection: str | None = None,
     source_stac_catalog: str = DEFAULT_DEP_STAC_URL,
+    check_stac_catalog: str | None = None,
+    check_stac_collection: str | None = None,
     output_bucket: str | None = None,
     sensor: str | None = None,
     dataset_id: str | None = None,
@@ -358,10 +404,27 @@ def generate_tasks(
     limit: int | None = None,
 ) -> list[dict[str, str]]:
     """Build a list of DEP processing tasks as JSON-serializable dicts."""
+    years = _nonempty(years)
+    datetime_period = _nonempty(datetime_period)
+    version = _nonempty(version)
+    tiles = _nonempty(tiles)
+    aoi = _nonempty(aoi)
+    source_stac_collection = _nonempty(source_stac_collection)
+    check_stac_catalog = _nonempty(check_stac_catalog)
+    check_stac_collection = _nonempty(check_stac_collection)
+    output_bucket = _nonempty(output_bucket)
+    sensor = _nonempty(sensor)
+    dataset_id = _nonempty(dataset_id)
+    output_prefix = _nonempty(output_prefix)
+
     if bool(years) == bool(datetime_period):
         raise ValueError("Specify exactly one of --years or --datetime-period")
     if frequency is not None and years is None:
         raise ValueError("--frequency can only be used with --years")
+    if bool(check_stac_catalog) != bool(check_stac_collection):
+        raise ValueError(
+            "--check-stac-catalog and --check-stac-collection must be provided together"
+        )
 
     if years is not None:
         parsed_years = parse_years(years)
@@ -412,6 +475,7 @@ def generate_tasks(
             raise ValueError(
                 "--sensor, --dataset-id, and --version are required when checking existing outputs in --output-bucket"
             )
+        s3_limit = None if check_stac_catalog else limit
         tasks = _filter_existing_s3(
             tasks=tasks,
             time_key=time_key,
@@ -420,6 +484,16 @@ def generate_tasks(
             dataset_id=dataset_id,
             version=version,
             output_prefix=output_prefix,
+            limit=s3_limit,
+        )
+
+    if check_stac_catalog and check_stac_collection:
+        tasks = _filter_stac_has_data(
+            tasks=tasks,
+            time_key=time_key,
+            catalog_url=check_stac_catalog,
+            collection=check_stac_collection,
+            resolution=resolution,
             limit=limit,
         )
 
@@ -491,6 +565,18 @@ def main(
         str,
         typer.Option(help="Upstream STAC API URL or `.parquet` stac-geoparquet index."),
     ] = DEFAULT_DEP_STAC_URL,
+    check_stac_catalog: Annotated[
+        str | None,
+        typer.Option(
+            help="STAC API URL to verify each tile has source data (`max_items=1`), skipping empty tiles (e.g. open ocean)."
+        ),
+    ] = None,
+    check_stac_collection: Annotated[
+        str | None,
+        typer.Option(
+            help="Collection ID in --check-stac-catalog (e.g. `sentinel-2-l2a`)."
+        ),
+    ] = None,
     output_bucket: Annotated[
         str | None,
         typer.Option(
@@ -549,6 +635,8 @@ def main(
             aoi=aoi,
             source_stac_collection=source_stac_collection,
             source_stac_catalog=source_stac_catalog,
+            check_stac_catalog=check_stac_catalog,
+            check_stac_collection=check_stac_collection,
             output_bucket=output_bucket,
             sensor=sensor,
             dataset_id=dataset_id,
