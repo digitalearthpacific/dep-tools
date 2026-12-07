@@ -1,4 +1,5 @@
 import json
+import re
 
 import geopandas as gpd
 import pytest
@@ -247,9 +248,12 @@ def test_cli_invocation_and_stac_geoparquet_typer():
 
     pq_app = typer.Typer()
     pq_app.command()(stac_geoparquet_main)
-    res_help = runner.invoke(pq_app, ["--help"])
+    res_help = runner.invoke(
+        pq_app, ["--help"], env={"NO_COLOR": "1", "COLUMNS": "200"}
+    )
     assert res_help.exit_code == 0
-    assert "--no-sign-request" in res_help.output
+    plain_help = re.sub(r"\x1b\[[0-9;]*m", "", res_help.output)
+    assert "--no-sign-request" in plain_help
 
 
 def test_odc_stats_duration_periods_end_to_end():
