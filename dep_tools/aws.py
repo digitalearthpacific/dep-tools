@@ -7,7 +7,6 @@ from typing import IO, Union
 
 import boto3
 from botocore.client import BaseClient
-from fiona.io import MemoryFile
 from geopandas import GeoDataFrame
 from obstore.auth.boto3 import Boto3CredentialProvider
 from obstore.store import S3Store
@@ -88,7 +87,8 @@ def write_to_s3(
     """Writes a given object to s3.
 
     This is a specialized version of :py:func:`s3_dump`. If the object is a GeoDataFrame,
-    :py:func:`geopandas.to_file` is used. If an xarray DataArray or Dataset,
+    :py:func:`geopandas.GeoDataFrame.to_file` writes it to memory, so pass `driver`
+    (e.g. `driver="GPKG"`). If an xarray DataArray or Dataset,
     :py:func:`odc.geo.xr.to_cog` is used if `use_odc_writer` is `True`, otherwise
     :py:func:`rioxarray.to.raster` is used. If a :py:class:`pystac.Item`, `d` is first
     dumped to json.
@@ -148,10 +148,9 @@ def write_to_s3(
                 return _cog_write_metadata(raw)
 
     elif isinstance(d, GeoDataFrame):
-        with MemoryFile() as buffer:
+        with BytesIO() as buffer:
             d.to_file(buffer, **kwargs)
-            buffer.seek(0)
-            s3_dump(buffer.read(), bucket, key, client, **s3_dump_kwargs)
+            s3_dump(buffer.getvalue(), bucket, key, client, **s3_dump_kwargs)
     elif isinstance(d, Item):
         s3_dump(
             json.dumps(d.to_dict(), indent=4),
