@@ -74,12 +74,17 @@ class GenericItemPath(ItemPath):
         self, item_id: list[str | int] | tuple[str | int] | str, join_str="/"
     ) -> str:
         """Zero pads to 3 characters anything (string or int) that is numeric-like
-        and joins list/tuple items or items of a comma-separated string with `join_str`
+        and joins list/tuple items or items of a comma- or underscore-separated
+        coordinate string with `join_str`
         """
         if isinstance(item_id, list | tuple):
             item_parts = item_id
         elif len(item_id.split(",")) > 1:
             item_parts = item_id.split(",")
+        elif "_" in item_id and all(
+            p.lstrip("-").isnumeric() for p in item_id.split("_")
+        ):
+            item_parts = item_id.split("_")
         else:
             item_parts = [item_id]
 
