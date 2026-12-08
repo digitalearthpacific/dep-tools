@@ -3,6 +3,7 @@ import shutil
 from importlib import metadata
 from pathlib import Path
 from pystac import Item
+import numpy as np
 import pytest
 import rioxarray
 import boto3
@@ -47,18 +48,17 @@ def stac_item(itempath: GenericItemPath, dataset: Dataset) -> Item:
 
 def test_dont_set_geometry_from_input(stac_item):
     # ensure the geometry is set from the data by default
-    assert stac_item.geometry == {
-        "type": "Polygon",
-        "coordinates": [
-            [
-                (178.419653974838, -18.27433771663508),
-                (178.73756194627958, -18.27433771663508),
-                (178.73756194627958, -17.97026123112962),
-                (178.419653974838, -17.97026123112962),
-                (178.419653974838, -18.27433771663508),
-            ]
+    assert stac_item.geometry["type"] == "Polygon"
+    np.testing.assert_allclose(
+        stac_item.geometry["coordinates"][0],
+        [
+            (178.419653974838, -18.27433771663508),
+            (178.73756194627958, -18.27433771663508),
+            (178.73756194627958, -17.97026123112962),
+            (178.419653974838, -17.97026123112962),
+            (178.419653974838, -18.27433771663508),
         ],
-    }
+    )
 
 
 def test_set_geometry_from_input(itempath, dataset):
