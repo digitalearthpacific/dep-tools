@@ -5,12 +5,13 @@ cloud."""
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
+from pathlib import Path
 from typing import Callable, Hashable, List
 
 from pystac import Item
 from xarray import Dataset
 
-from .aws import write_to_s3, write_stac_s3
+from .aws import object_exists, write_to_s3, write_stac_s3
 from .namers import GenericItemPath, ItemPath, S3ItemPath
 from .utils import write_to_local_storage
 
@@ -60,6 +61,11 @@ class DsCogWriter(Writer):
         self.raster_info: dict[Hashable, list[dict]] = {}
         self.sample_cog_bytes: bytes | None = None
 
+    def _exists(self, path: str) -> bool:
+        """Whether an output path exists. The base class doesn't know where
+        `write_function` writes, so it always returns False."""
+        return False
+
     def _record_result(self, variable: Hashable, result: object) -> None:
         if not isinstance(result, dict):
             return
@@ -83,15 +89,24 @@ class DsCogWriter(Writer):
             item_id: An item id. It is passed to the :class:`ItemPath` provided
                 on initialization to determine the output file path.
 
-        Returns: The output path(s) as a string or list of strings.
+        Returns: The output path(s) as a string or list of strings. If
+            `overwrite` is False and every output already exists, nothing is
+            loaded or written and the existing paths are returned.
         """
+        self.file_info = {}
+        self.raster_info = {}
+        self.sample_cog_bytes = None
+
+        # Skip before loading, so existing outputs aren't computed again
+        if not self._kwargs.get("overwrite", True):
+            existing_paths = [self._itempath.path(item_id, variable) for variable in xr]
+            if all(self._exists(path) for path in existing_paths):
+                return existing_paths
+
         if self._load_before_write:
             xr.load()
 
         paths = []
-        self.file_info = {}
-        self.raster_info = {}
-        self.sample_cog_bytes = None
 
         def get_write_partial(variable: Hashable) -> Callable:
             output_da = xr[variable].squeeze()
@@ -141,6 +156,11 @@ class AwsDsCogWriter(DsCogWriter):
             **kwargs,
         )
 
+    def _exists(self, path: str) -> bool:
+        return object_exists(
+            self._kwargs["bucket"], str(path).lstrip("/"), self._kwargs.get("client")
+        )
+
 
 class LocalDsCogWriter(DsCogWriter):
     """A :class:`DsCogWriter` which writes to local storage using
@@ -151,6 +171,9 @@ class LocalDsCogWriter(DsCogWriter):
             write_function=write_to_local_storage,
             **kwargs,
         )
+
+    def _exists(self, path: str) -> bool:
+        return Path(path).exists()
 
 
 class StacWriter(Writer):
