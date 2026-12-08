@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.aws module &mdash; dep-tools 0.6.3.dev1+g3f40c73d6 documentation</title>
+  <title>dep_tools.aws module &mdash; dep-tools 0.6.3.dev5+g9b8c62ee6 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=3d3c69c2"></script>
+      <script src="../_static/documentation_options.js?v=17f008a7"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -150,7 +150,8 @@
 <span class="sig-prename descclassname"><span class="pre">dep_tools.aws.</span></span><span class="sig-name descname"><span class="pre">write_to_s3</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bucket</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_odc_writer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s3_dump_kwargs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{}</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/aws.html#write_to_s3"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.aws.write_to_s3" title="Link to this definition"></a></dt>
 <dd><p>Writes a given object to s3.</p>
 <p>This is a specialized version of <a class="reference internal" href="#dep_tools.aws.s3_dump" title="dep_tools.aws.s3_dump"><code class="xref py py-func docutils literal notranslate"><span class="pre">s3_dump()</span></code></a>. If the object is a GeoDataFrame,
-<code class="xref py py-func docutils literal notranslate"><span class="pre">geopandas.to_file()</span></code> is used. If an xarray DataArray or Dataset,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">geopandas.GeoDataFrame.to_file()</span></code> writes it to memory, so pass <cite>driver</cite>
+(e.g. <cite>driver=”GPKG”</cite>). If an xarray DataArray or Dataset,
 <code class="xref py py-func docutils literal notranslate"><span class="pre">odc.geo.xr.to_cog()</span></code> is used if <cite>use_odc_writer</cite> is <cite>True</cite>, otherwise
 <code class="xref py py-func docutils literal notranslate"><span class="pre">rioxarray.to.raster()</span></code> is used. If a <code class="xref py py-class docutils literal notranslate"><span class="pre">pystac.Item</span></code>, <cite>d</cite> is first
 dumped to json.</p>

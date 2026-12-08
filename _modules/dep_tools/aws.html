@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.aws &mdash; dep-tools 0.6.3.dev1+g3f40c73d6 documentation</title>
+  <title>dep_tools.aws &mdash; dep-tools 0.6.3.dev5+g9b8c62ee6 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=3d3c69c2"></script>
+      <script src="../../_static/documentation_options.js?v=17f008a7"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -79,7 +79,6 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">boto3</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">botocore.client</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseClient</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">fiona.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemoryFile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">geopandas</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeoDataFrame</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">obstore.auth.boto3</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boto3CredentialProvider</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">obstore.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">S3Store</span>
@@ -168,7 +167,8 @@
 <span class="w">    </span><span class="sd">"""Writes a given object to s3.</span>
 
 <span class="sd">    This is a specialized version of :py:func:`s3_dump`. If the object is a GeoDataFrame,</span>
-<span class="sd">    :py:func:`geopandas.to_file` is used. If an xarray DataArray or Dataset,</span>
+<span class="sd">    :py:func:`geopandas.GeoDataFrame.to_file` writes it to memory, so pass `driver`</span>
+<span class="sd">    (e.g. `driver="GPKG"`). If an xarray DataArray or Dataset,</span>
 <span class="sd">    :py:func:`odc.geo.xr.to_cog` is used if `use_odc_writer` is `True`, otherwise</span>
 <span class="sd">    :py:func:`rioxarray.to.raster` is used. If a :py:class:`pystac.Item`, `d` is first</span>
 <span class="sd">    dumped to json.</span>
@@ -228,10 +228,9 @@
                 <span class="k">return</span> <span class="n">_cog_write_metadata</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
 
     <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">GeoDataFrame</span><span class="p">):</span>
-        <span class="k">with</span> <span class="n">MemoryFile</span><span class="p">()</span> <span class="k">as</span> <span class="n">buffer</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">BytesIO</span><span class="p">()</span> <span class="k">as</span> <span class="n">buffer</span><span class="p">:</span>
             <span class="n">d</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">buffer</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-            <span class="n">buffer</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-            <span class="n">s3_dump</span><span class="p">(</span><span class="n">buffer</span><span class="o">.</span><span class="n">read</span><span class="p">(),</span> <span class="n">bucket</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">client</span><span class="p">,</span> <span class="o">**</span><span class="n">s3_dump_kwargs</span><span class="p">)</span>
+            <span class="n">s3_dump</span><span class="p">(</span><span class="n">buffer</span><span class="o">.</span><span class="n">getvalue</span><span class="p">(),</span> <span class="n">bucket</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">client</span><span class="p">,</span> <span class="o">**</span><span class="n">s3_dump_kwargs</span><span class="p">)</span>
     <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">Item</span><span class="p">):</span>
         <span class="n">s3_dump</span><span class="p">(</span>
             <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">4</span><span class="p">),</span>
