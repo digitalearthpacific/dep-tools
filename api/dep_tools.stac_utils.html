@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils module &mdash; dep-tools 0.6.3.dev5+g9b8c62ee6 documentation</title>
+  <title>dep_tools.stac_utils module &mdash; dep-tools 0.6.3.dev10+gd633c7491 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=17f008a7"></script>
+      <script src="../_static/documentation_options.js?v=6e557895"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -299,6 +299,29 @@ to <cite>itempath.stac_path</cite>.</p></li>
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The input <code class="xref py py-class docutils literal notranslate"><span class="pre">DataFrame</span></code>, only including rows which don’t already
 have a STAC Item (as identified by the dataframe index).</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="dep_tools.stac_utils.is_duration_period">
+<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">is_duration_period</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#is_duration_period"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.is_duration_period" title="Link to this definition"></a></dt>
+<dd><p>Whether <cite>period</cite> is a <cite>&lt;start&gt;–P&lt;duration&gt;</cite> (or <cite>/P</cite>, <cite>_P</cite>) string.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="dep_tools.stac_utils.period_to_rfc3339_interval">
+<span class="sig-prename descclassname"><span class="pre">dep_tools.stac_utils.</span></span><span class="sig-name descname"><span class="pre">period_to_rfc3339_interval</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/dep_tools/stac_utils.html#period_to_rfc3339_interval"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dep_tools.stac_utils.period_to_rfc3339_interval" title="Link to this definition"></a></dt>
+<dd><p>Convert any period accepted by <code class="xref py py-func docutils literal notranslate"><span class="pre">_period_bounds()</span></code> into an inclusive
+RFC 3339 STAC datetime interval (<cite>&lt;start&gt;Z/&lt;end&gt;Z</cite>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></span></p>
 </dd>
 </dl>
 </dd></dl>
