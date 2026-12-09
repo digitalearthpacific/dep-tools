@@ -46,3 +46,30 @@ def test_without_a_period_the_dates_come_from_the_data():
     props = _run()
     assert props["start_datetime"] == "2024-03-01T00:00:00Z"
     assert props["end_datetime"] == "2024-03-31T23:59:59Z"
+
+
+def test_aws_stac_task_passes_band_options_to_writer_and_stac_creator():
+    from dep_tools.namers import S3ItemPath
+    from dep_tools.task import AwsStacTask
+
+    itempath = S3ItemPath(
+        bucket="test-bucket",
+        sensor="s",
+        dataset_id="d",
+        version="1",
+        time="2021",
+        region="us-west-2",
+    )
+    task = AwsStacTask(
+        itempath,
+        "12,34",
+        None,
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        with_raster=True,
+        with_statistics=True,
+    )
+    options = {"with_raster": True, "with_statistics": True}
+    assert task.writer._kwargs.items() >= options.items()
+    assert task.stac_creator._kwargs.items() >= options.items()

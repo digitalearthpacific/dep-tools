@@ -13,17 +13,21 @@ from obstore.store import S3Store
 from odc.geo.xr import to_cog
 from pystac import Item
 from rasterio.io import MemoryFile as RasterioMemoryFile
-from rio_stac.stac import get_raster_info
+from rio_stac.stac import get_asset_band_fields
 from xarray import DataArray, Dataset
 
 from .utils import file_info_for_bytes
 
 
-def _cog_write_metadata(binary_data: bytes) -> dict:
-    """Compute file info and rio-stac raster:bands from in-memory COG bytes."""
+def _cog_write_metadata(
+    binary_data: bytes, with_raster: bool, with_statistics: bool
+) -> dict:
+    """Compute file info and rio-stac band fields from in-memory COG bytes."""
     meta: dict = file_info_for_bytes(binary_data)
     with RasterioMemoryFile(binary_data) as mem, mem.open() as src:
-        meta["raster:bands"] = get_raster_info(src, max_size=1024)
+        meta["_band_fields"] = get_asset_band_fields(
+            src, with_raster=with_raster, with_statistics=with_statistics
+        )
     meta["_bytes"] = binary_data
     return meta
 
@@ -82,6 +86,8 @@ def write_to_s3(
     use_odc_writer: bool = True,
     client: BaseClient | None = None,
     s3_dump_kwargs: dict = dict(),
+    with_raster: bool = False,
+    with_statistics: bool = False,
     **kwargs,
 ):
     """Writes a given object to s3.
@@ -103,6 +109,13 @@ def write_to_s3(
             matters for xarray objects (DataArrays or Datasets).
         client: The s3 client. If not set the default client is used.
         s3_dump_kwargs (): Additional arguments to :py:func:`s3_dump`.
+        with_raster: For xarray objects, the STAC band fields
+            (:func:`rio_stac.stac.get_asset_band_fields`) are computed from the
+            COG in memory and returned, so :class:`StacCreator` doesn't re-read
+            each COG from S3. Set `with_raster` and `with_statistics` as on
+            :class:`StacCreator` to also compute the raster extension fields
+            and `statistics`.
+        with_statistics: See `with_raster`.
         **kwargs: Additional arguments to the writing function, if the object is
             a :py:class:`geopandas.GeoDataFrame` or :py:class:`xarray.DataArray` /
             :py:class:`xarray.Dataset`.
@@ -131,7 +144,7 @@ def write_to_s3(
                 ContentType="image/tiff",
                 **s3_dump_kwargs,
             )
-            return _cog_write_metadata(binary_data)
+            return _cog_write_metadata(binary_data, with_raster, with_statistics)
 
         else:
             with BytesIO() as binary_data:
@@ -145,7 +158,7 @@ def write_to_s3(
                     ContentType="image/tiff",
                     **s3_dump_kwargs,
                 )
-                return _cog_write_metadata(raw)
+                return _cog_write_metadata(raw, with_raster, with_statistics)
 
     elif isinstance(d, GeoDataFrame):
         with BytesIO() as buffer:

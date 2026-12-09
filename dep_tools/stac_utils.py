@@ -17,7 +17,7 @@ from PIL import Image
 from pystac import Asset, Item, Link, MediaType, read_dict
 import pystac_client
 import rasterio
-from rio_stac.stac import create_stac_item, get_raster_info
+from rio_stac.stac import create_stac_item, get_asset_band_fields
 from xarray import DataArray, Dataset
 
 
@@ -30,7 +30,6 @@ from .stac_geoparquet import PARQUET_MEDIA_TYPE
 from .utils import file_info_for_bytes, file_info_for_path
 
 PROCESSING_SCHEMA = "https://stac-extensions.github.io/processing/v1.3.0/schema.json"
-EO_SCHEMA = "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
 FILE_SCHEMA = "https://stac-extensions.github.io/file/v2.1.0/schema.json"
 
 DEFAULT_PROVIDERS = [
@@ -200,7 +199,7 @@ class StacCreator(Processor):
         item_id: str,
         source_items: list[Item | dict] | None = None,
         file_info: dict[str, dict] | None = None,
-        raster_info: dict[str, list[dict]] | None = None,
+        band_fields: dict[str, dict] | None = None,
         sample_cog_bytes: bytes | None = None,
     ) -> Item | str:
         """Create the STAC Item for `data`.
@@ -213,8 +212,10 @@ class StacCreator(Processor):
             file_info: Optional per-asset STAC File Info fields (e.g.
                 `{"red": {"file:size": ..., "file:checksum": ...}}`), typically
                 recorded by :class:`DsCogWriter`.
-            raster_info: Optional precomputed `raster:bands` per variable,
-                avoiding re-reading written COGs from storage.
+            band_fields: Optional precomputed band fields (see
+                :func:`rio_stac.stac.get_asset_band_fields`) per variable,
+                avoiding re-reading written COGs from storage, typically
+                recorded by :class:`DsCogWriter`.
             sample_cog_bytes: Optional bytes of one written COG to pass to
                 `rio_stac.create_stac_item` in memory instead of re-reading it
                 from storage.
@@ -225,11 +226,20 @@ class StacCreator(Processor):
             data=data,
             source_items=source_items,
             file_info=file_info,
-            raster_info=raster_info,
+            band_fields=band_fields,
             sample_cog_bytes=sample_cog_bytes,
             collection_url_root=self._collection_url_root,
             **self._kwargs,
         )
+
+
+def _has_band_fields(fields: dict, with_raster: bool, with_statistics: bool) -> bool:
+    """Whether precomputed band `fields` include the fields that `with_raster`
+    and `with_statistics` ask for."""
+    keys = {key for band in [fields, *fields.get("bands", [])] for key in band}
+    return (not with_statistics or "statistics" in keys) and (
+        not with_raster or any(key.startswith("raster:") for key in keys)
+    )
 
 
 def get_stac_item(
@@ -247,19 +257,24 @@ def get_stac_item(
     thumbnail: str | None = None,
     thumbnail_max_size: int = 512,
     file_info: dict[str, dict] | None = None,
-    raster_info: dict[str, list[dict]] | None = None,
+    band_fields: dict[str, dict] | None = None,
     sample_cog_bytes: bytes | None = None,
+    with_raster: bool = False,
+    with_statistics: bool = False,
     **kwargs,
 ) -> Item:
     """Create a STAC Item.
 
-    This is a wrapper around :func:`rio_stac.create_stac_item` which adds the folllowing
+    This is a wrapper around :func:`rio_stac.create_stac_item` which adds the following
     functionality:
 
     - It copies information at the "stac_properties" attribute of `data` to the
       properties of the output.
-    - If the kwargs include "with_raster=True" and `data` is an
-      :class:`xarray.Dataset`, raster information is created for each variable.
+    - The STAC 1.1 band fields are added to each variable's asset, from
+      `band_fields` or by reading the written COG: always `data_type`,
+      `nodata` and `unit`, with `with_raster=True` also the raster extension
+      fields (`raster:scale`, `raster:histogram`, ...), and with
+      `with_statistics=True` also `statistics`.
     - The self href of the output is set, using `itempath.stac_path`.
     - Provenance: `processing:datetime` is set to the current UTC time (processing
       extension). The input Items given as `source_items` are written as a
@@ -287,9 +302,10 @@ def get_stac_item(
             `{"visual": {"roles": ["visual"], "title": "True colour image"}}`.
             Keys can be any :class:`pystac.Asset` argument (such as `roles`, `title`,
             `media_type`, and `extra_fields`), except `href`. `extra_fields` is
-            merged with any generated fields (such as `raster:bands`); if any
-            asset includes `eo:bands`, the STAC EO extension is added to
-            `item.stac_extensions`.
+            merged with the generated band fields; a `bands` list is merged
+            band by band, e.g. `{"bands": [{"eo:common_name": "red"}, ...]}`.
+            The projection, raster and eo extensions are added to
+            `item.stac_extensions` by rio-stac when their fields are present.
         disable_derived_from: Set to True to not write the input Items or add
             the `source-items` asset. They are written by default.
         processing: Static processing extension fields describing the product,
@@ -301,10 +317,29 @@ def get_stac_item(
         source_items: The input STAC Items `data` was made from, as dicts or
             :class:`pystac.Item`. Written as the `source-items` asset unless
             `disable_derived_from` is set.
+        providers: The `providers` property. Defaults to Digital Earth Pacific
+            as producer and processor; pass `[]` to leave it unset.
+        parameters: Optional processing parameters, written as `dep:parameters`.
         thumbnail: Optional variable name in `data` (an RGB or RGBA uint8
             DataArray, e.g. `"visual"`) to render as a downsampled PNG thumbnail
             and attach as the `thumbnail` asset (`roles: ["thumbnail"]`).
         thumbnail_max_size: Maximum width/height in pixels for the thumbnail PNG.
+        file_info: Optional per-asset STAC File Info fields (e.g.
+            `{"red": {"file:size": ..., "file:checksum": ...}}`), typically
+            recorded by :class:`DsCogWriter`.
+        band_fields: Optional precomputed band fields (see
+            :func:`rio_stac.stac.get_asset_band_fields`) per variable, avoiding
+            re-reading written COGs from storage. :class:`DsCogWriter` records
+            them when its write function is :func:`write_to_s3`. A COG is
+            still read if its fields lack what `with_raster` or
+            `with_statistics` ask for.
+        sample_cog_bytes: Optional bytes of one written COG to pass to
+            :func:`rio_stac.create_stac_item` in memory (for the geometry and
+            `proj:*` properties) instead of re-reading it from storage.
+        with_raster: Also add the raster extension fields to the band fields.
+            `raster:histogram` reads the pixels, which takes extra time.
+        with_statistics: Also add `statistics` to the band fields. This reads
+            the pixels, which takes extra time.
         **kwargs: Additional arguments to :func:`rio_stac.create_stac_item`.
 
     Returns:
@@ -321,18 +356,16 @@ def get_stac_item(
         )
 
     assets = {}
-    has_eo_bands = False
     for variable in data:
-        asset_raster_info = {}
         full_path = itempath.path(item_id, variable, absolute=True)
-        if kwargs.get("with_raster"):
-            if raster_info and variable in raster_info:
-                asset_raster_info = {"raster:bands": raster_info[variable]}
-            else:
-                with rasterio.open(full_path) as src_dst:
-                    asset_raster_info = {
-                        "raster:bands": get_raster_info(src_dst, max_size=1024)
-                    }
+        precomputed = (band_fields or {}).get(variable)
+        if precomputed and _has_band_fields(precomputed, with_raster, with_statistics):
+            asset_band_fields = precomputed
+        else:
+            with rasterio.open(full_path) as src_dst:
+                asset_band_fields = get_asset_band_fields(
+                    src_dst, with_raster=with_raster, with_statistics=with_statistics
+                )
 
         override = dict((asset_overrides or {}).get(variable, {}))
         override_extra = override.pop("extra_fields", {})
@@ -342,9 +375,15 @@ def get_stac_item(
             "roles": ["data"],
             **override,
         }
-        extra_fields = {**asset_raster_info, **asset_file_info, **override_extra}
-        if "eo:bands" in extra_fields:
-            has_eo_bands = True
+        extra_fields = {**asset_band_fields, **asset_file_info, **override_extra}
+        # TODO: Is this needed? Does dep-tools ever have multi-band COGs?
+        if "bands" in asset_band_fields and "bands" in override_extra:
+            extra_fields["bands"] = [
+                {**generated, **override_band}
+                for generated, override_band in zip(
+                    asset_band_fields["bands"], override_extra["bands"], strict=True
+                )
+            ]
         assets[variable] = Asset(
             href=full_path, extra_fields=extra_fields, **asset_args
         )
@@ -397,8 +436,6 @@ def get_stac_item(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     item.stac_extensions.append(PROCESSING_SCHEMA)
-    if has_eo_bands and EO_SCHEMA not in item.stac_extensions:
-        item.stac_extensions.append(EO_SCHEMA)
     if (
         any(
             "file:checksum" in a.extra_fields or "file:size" in a.extra_fields
@@ -654,8 +691,10 @@ def set_stac_properties(
 def copy_stac_properties(item: Item, ds: Dataset) -> Dataset:
     """Copy properties from an :class:`pystac.Item` to the attrs of an :class:`xarray.Dataset`.
 
-    Copy `item`'s properties to `ds["stac_properties"]`, merging/updating any existing
-    values. Sets `ds.attrs["stac_properties"]["start_datetime"]` and
+    Copy `item`'s properties, except `proj:*`, to `ds["stac_properties"]`,
+    merging/updating any existing values. The output's projection comes from its
+    own COG (`with_proj=True`), and the input's (e.g. `proj:epsg`) would make the
+    output invalid against projection v2. Sets `ds.attrs["stac_properties"]["start_datetime"]` and
     `ds.attrs["stac_properties"]["end_datetime"]` to `item.properties["datetime"]`.
     Finally, `item.geometry` is copied to the `ds.attrs["stac_geometry"]`.
 
@@ -667,14 +706,8 @@ def copy_stac_properties(item: Item, ds: Dataset) -> Dataset:
         The input dataset with additional attributes as described above.
 
     """
-    ds.attrs["stac_properties"] = (
-        item.properties.copy()
-        if "stac_properties" not in ds.attrs
-        else {
-            **ds.attrs["stac_properties"],
-            **item.properties,
-        }
-    )
+    properties = {k: v for k, v in item.properties.items() if not k.startswith("proj:")}
+    ds.attrs["stac_properties"] = {**ds.attrs.get("stac_properties", {}), **properties}
     ds.attrs["stac_properties"]["start_datetime"] = ds.attrs["stac_properties"][
         "datetime"
     ]
