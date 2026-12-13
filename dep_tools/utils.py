@@ -1,9 +1,11 @@
 """This module contains utility functions which don't belong elsewhere."""
 
+from functools import wraps
 import hashlib
 import json
 from logging import INFO, Formatter, Logger, StreamHandler, getLogger
 from pathlib import Path
+import time
 from typing import Dict, List, Union
 
 from antimeridian import bbox as antimeridian_bbox
@@ -21,7 +23,6 @@ from odc.geo.xr import write_cog
 import planetary_computer
 from pystac import ItemCollection, Item
 import pystac_client
-from retry import retry
 from shapely import Geometry
 from shapely.geometry import (
     LineString,
@@ -224,8 +225,25 @@ def _fix_geometry(geometry):
     return geometry
 
 
+def _retry(tries: int = 5, delay: float = 1.0):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(tries):
+                try:
+                    return func(*args, **kwargs)
+                except Exception:
+                    if attempt == tries - 1:
+                        raise
+                    time.sleep(delay)
+
+        return wrapper
+
+    return decorator
+
+
 # retry is for search timeouts which occasionally occur
-@retry(tries=5, delay=1)
+@_retry(tries=5, delay=1)
 def search_across_180(
     region: GeoDataFrame | GeoBox, client: pystac_client.Client | None = None, **kwargs
 ) -> ItemCollection:

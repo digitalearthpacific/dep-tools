@@ -146,7 +146,7 @@ def test_processing_software_from_env(itempath, dataset, monkeypatch):
     assert item.properties["processing:software"] == {
         "https://github.com/org/repo": "abc123",
         "ghcr.io/org/repo": "1.0.0b1-1-gabc123",
-        "dep-tools": metadata.version("dep-tools"),
+        "dep-tools": metadata.version("depacific-tools"),
     }
     assert item.properties["processing:version"] == "1.0.0b1-1-gabc123"
     link = item.get_single_link("processing-software")
@@ -183,7 +183,7 @@ def test_processing_software_edge_cases(
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     props = get_stac_item(itempath, "12,34", dataset).properties
-    expected = {**software, "dep-tools": metadata.version("dep-tools")}
+    expected = {**software, "dep-tools": metadata.version("depacific-tools")}
     assert props["processing:software"] == expected
     assert props.get("processing:version") == version
 
@@ -198,7 +198,7 @@ def test_processing_datetime(stac_item):
 
 def test_only_dep_tools_without_env(stac_item):
     assert stac_item.properties["processing:software"] == {
-        "dep-tools": metadata.version("dep-tools")
+        "dep-tools": metadata.version("depacific-tools")
     }
     assert "processing:version" not in stac_item.properties
     assert stac_item.get_single_link("processing-software") is None

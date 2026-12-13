@@ -1,11 +1,37 @@
 [build-system]
-requires = ["setuptools>=64", "setuptools-scm>=8"]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 dynamic = ["version"]
-license = {file = "LICENSE"}
-name = "dep-tools"
+name = "depacific-tools"
+description = "Tools for loading, processing, writing, and managing geospatial products for Digital Earth Pacific"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    {name = "Jesse Anderson"},
+    {name = "Alex Leith"},
+    {name = "Nicholas Metherall"},
+]
+keywords = [
+    "geospatial",
+    "stac",
+    "xarray",
+    "earth-observation",
+    "digital-earth-pacific",
+    "pacific",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+]
 requires-python = ">=3.11"
 dependencies = [
     "antimeridian>=0.5,<0.6",
@@ -24,15 +50,19 @@ dependencies = [
     "pystac>=1.16,<2",
     "pystac-client>=0.9,<0.10",
     "rasterio>=1.4,<2",
-    "retry>=0.9.2,<0.10",
     "rio-stac>=0.8,<0.13",
     "rioxarray>=0.19,<0.26",
     "rustac>=0.9.5,<0.10",
     "shapely>=2.2,<3",
-    "stackstac>=0.5,<0.6",
     "typer>=0.12",
     "xarray>=2026.9",
 ]
+
+[project.urls]
+Homepage = "https://digitalearthpacific.org"
+Repository = "https://github.com/digitalearthpacific/dep-tools"
+Documentation = "https://digitalearthpacific.github.io/dep-tools/"
+Issues = "https://github.com/digitalearthpacific/dep-tools/issues"
 
 [project.scripts]
 dep-print-tasks = "dep_tools.print_tasks:cli"
