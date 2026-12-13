@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.writers module &mdash; dep-tools 0.6.3.dev10+gd633c7491 documentation</title>
+  <title>dep_tools.writers module &mdash; dep-tools 0.6.4.dev1+ge8d8dc201 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -14,7 +14,7 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6e557895"></script>
+      <script src="../_static/documentation_options.js?v=922dca27"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -159,7 +159,11 @@ on initialization to determine the output file path.</p></li>
 <dd class="field-even"><p><span class="sphinx_autodoc_typehints-type"><code class="xref py py-data docutils literal notranslate"><span class="pre">Union</span></code>[<code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">List</span></code>]</span></p>
 </dd>
 </dl>
-<p>Returns: The output path(s) as a string or list of strings.</p>
+<dl class="simple">
+<dt>Returns: The output path(s) as a string or list of strings. If</dt><dd><p><cite>overwrite</cite> is False and every output already exists, nothing is
+loaded or written and the existing paths are returned.</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
