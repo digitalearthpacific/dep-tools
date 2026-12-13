@@ -11,7 +11,6 @@ from odc.stac import load as stac_load
 from pystac import Item
 from rasterio.errors import RasterioError, RasterioIOError
 import rioxarray
-from stackstac import stack
 from xarray import DataArray, Dataset, concat
 
 
@@ -147,6 +146,13 @@ class StackStacLoader(StacLoader):
         items,
         areas: GeoDataFrame,
     ) -> DataArray:
+        try:
+            from stackstac import stack
+        except ImportError as exc:
+            raise ImportError(
+                "StackStacLoader requires 'stackstac'. Install it with: pip install stackstac"
+            ) from exc
+
         areas_proj = areas.to_crs(self._current_epsg)
         if self.resamplers_and_assets is not None:
             s = concat(

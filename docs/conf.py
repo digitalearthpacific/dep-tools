@@ -12,7 +12,7 @@ copyright = "2025, Digital Earth Pacific"
 author = "Jesse Anderson, Alex Leith, Nicholas Metherall"
 from importlib.metadata import version as _version
 
-release = _version("dep-tools")
+release = _version("depacific-tools")
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

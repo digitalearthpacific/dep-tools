@@ -165,10 +165,12 @@ def _processing_from_env() -> tuple[dict[str, str], str | None, str | None, str 
         else:
             software["docker-image"] = image
 
-    try:
-        software["dep-tools"] = metadata.version("dep-tools")
-    except metadata.PackageNotFoundError:
-        pass
+    for dist_name in ("depacific-tools", "dep-tools"):
+        try:
+            software["dep-tools"] = metadata.version(dist_name)
+            break
+        except metadata.PackageNotFoundError:
+            pass
 
     return software, version, code_url, run_id
 

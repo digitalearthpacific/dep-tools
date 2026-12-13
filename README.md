@@ -10,7 +10,19 @@ scaling products across the Pacific.
 GDAL comes bundled in the rasterio and pyogrio (via geopandas) wheels, so you
 don't need to install it yourself.
 
-dep-tools itself can be installed using pip:
+Install `depacific-tools` from PyPI (the Python import name is `dep_tools`):
+
+```
+$ pip install depacific-tools
+```
+
+Or with uv:
+
+```
+$ uv add depacific-tools
+```
+
+To install the latest unreleased commits directly from GitHub:
 
 ```
 $ pip install git+https://github.com/digitalearthpacific/dep-tools.git
@@ -81,3 +93,11 @@ The task framework consists of five primary classes:
 - [Writer](dep_tools/writers.py): A Writer takes output data and writes it
   somewhere.
 - [Task](dep_tools/task.py): A Task orchestrates the steps above.
+
+## Releasing
+
+Versions are derived from git tags via `setuptools-scm`. Publishing a GitHub
+Release with a version tag (e.g. `v0.7.0`) triggers
+[`.github/workflows/publish.yml`](.github/workflows/publish.yml) to build and
+publish `depacific-tools` to PyPI using Trusted Publishing (OIDC). Running the
+workflow manually via `workflow_dispatch` publishes to TestPyPI.

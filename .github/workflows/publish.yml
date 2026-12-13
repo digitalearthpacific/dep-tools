@@ -1,0 +1,78 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# uv's cache and the checkout are on different filesystems in the container, so it can't hardlink.
+env:
+  UV_LINK_MODE: copy
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, for the setuptools-scm version
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Build distributions for release
+        if: github.event_name == 'release'
+        run: uv build
+
+      - name: Build distributions for TestPyPI
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          # TestPyPI rejects PEP 440 local version identifiers (+g<sha>) on untagged commits.
+          SETUPTOOLS_SCM_LOCAL_SCHEME: no-local-version
+        run: uv build
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+  publish-pypi:
+    needs: build
+    if: github.event_name == 'release'
+    environment:
+      name: pypi
+      url: https://pypi.org/p/depacific-tools
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-testpypi:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/depacific-tools
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish package to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true

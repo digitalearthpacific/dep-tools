@@ -13,11 +13,6 @@ on:
       - main
       - develop
     paths: *paths
-  # Probably should add a release process to publish a package we install
-  # one day...
-  # release:
-  #   types:
-  #     - created
 
 # uv's cache and the checkout are on different filesystems in the container, so it can't hardlink.
 env:
