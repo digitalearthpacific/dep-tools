@@ -89,6 +89,21 @@ def test_aoi_spatial_filtering(tmp_path, monkeypatch):
     assert tasks == [{"tile-id": "064_020", "year": "2025"}]
 
 
+def test_aoi_spatial_filtering_antimeridian(tmp_path, monkeypatch):
+    t_cross = ((66, 20), PACIFIC_GRID_10.tile_geobox((66, 20)))
+    t_suva = ((64, 20), PACIFIC_GRID_10.tile_geobox((64, 20)))
+    monkeypatch.setattr(print_tasks, "get_tiles", lambda **kw: [t_cross, t_suva])
+
+    # Small polygon on the -179° side of 180°, inside antimeridian-crossing tile 066_020
+    aoi_path = tmp_path / "taveuni_east.geojson"
+    gpd.GeoDataFrame(
+        geometry=[box(-179.5, -18.1, -179.3, -17.9)], crs="EPSG:4326"
+    ).to_file(aoi_path, driver="GeoJSON")
+
+    tasks = generate_tasks(years="2025", regions="ALL", aoi=str(aoi_path))
+    assert tasks == [{"tile-id": "066_020", "year": "2025"}]
+
+
 def test_source_stac_geoparquet(tmp_path):
     items = [
         {
