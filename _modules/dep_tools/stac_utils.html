@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.4.dev1+ge8d8dc201 documentation</title>
+  <title>dep_tools.stac_utils &mdash; dep-tools 0.6.4.dev2+g4b15a5d3c documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -13,7 +13,7 @@
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../_static/documentation_options.js?v=922dca27"></script>
+      <script src="../../_static/documentation_options.js?v=5e0fb8d1"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -243,10 +243,12 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="n">software</span><span class="p">[</span><span class="s2">"docker-image"</span><span class="p">]</span> <span class="o">=</span> <span class="n">image</span>
 
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">software</span><span class="p">[</span><span class="s2">"dep-tools"</span><span class="p">]</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">version</span><span class="p">(</span><span class="s2">"dep-tools"</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">metadata</span><span class="o">.</span><span class="n">PackageNotFoundError</span><span class="p">:</span>
-        <span class="k">pass</span>
+    <span class="k">for</span> <span class="n">dist_name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"depacific-tools"</span><span class="p">,</span> <span class="s2">"dep-tools"</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">software</span><span class="p">[</span><span class="s2">"dep-tools"</span><span class="p">]</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">version</span><span class="p">(</span><span class="n">dist_name</span><span class="p">)</span>
+            <span class="k">break</span>
+        <span class="k">except</span> <span class="n">metadata</span><span class="o">.</span><span class="n">PackageNotFoundError</span><span class="p">:</span>
+            <span class="k">pass</span>
 
     <span class="k">return</span> <span class="n">software</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">code_url</span><span class="p">,</span> <span class="n">run_id</span>
 
