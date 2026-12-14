@@ -201,7 +201,7 @@ def _load_grid_tiles(
             for t in tiles
             if len(
                 tree.query(
-                    t[1].geographic_extent.to_crs(PACIFIC_EPSG).geom,
+                    t[1].extent.geom,
                     predicate="intersects",
                 )
             )
